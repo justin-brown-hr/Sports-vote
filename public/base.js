@@ -113,10 +113,13 @@ export const post = (action, body = {}) =>
     body: JSON.stringify(body),
   });
 
+let actedAt = 0;
+
 /** Sends an action. If the server refuses it, shows why and returns false. */
 export async function act(action, body) {
   try {
     await post(action, body);
+    actedAt = Date.now();
     askForNews();
     return true;
   } catch (error) {
@@ -135,12 +138,19 @@ export function notify(message) {
 
 let askForNews = () => {}; // does nothing on pages that don't connect
 
+const QUIET_AFTER = 30 * 60_000;
+const BREAK_AFTER = 8 * 60 * 60_000;
+
 /**
  * Calls onState now and after every change. The page asks for news about once a second during
- * a game, every five seconds otherwise, and once a minute if nothing happened for half an hour.
+ * a game, and every five seconds otherwise. If nothing happens for half an hour, it asks less
+ * often, and after eight hours it stops until somebody comes back. Otherwise, forgotten pages
+ * could use up Vercel's free plan.
  */
 export function connect(onState) {
   let tag = ''; // of the state on this page
+  let savedAt = 0; // the time of that state
+  let account = null;
   let phase = null;
   let askedAt = 0;
   let activeAt = Date.now(); // the last change, or the last time somebody used the page
@@ -159,14 +169,17 @@ export function connect(onState) {
     try {
       state = await get(`state?have=${tag}`);
       failures = 0;
-      showProblem(null);
+      showBanner(null);
     } catch (error) {
       failures += 1;
-      if (failures > 1 || !tag) showProblem(`${error.message} Trying again…`);
+      if (failures > 1 || !tag) showBanner(`${error.message} Trying again…`, 'problem');
     }
     isAsking = false;
-    if (state) {
+    // Another server can be a moment behind. The page never goes back to an older state.
+    if (state && state.savedAt >= savedAt) {
+      savedAt = state.savedAt;
       tag = state.tag;
+      account = state.account;
       phase = state.match.phase;
       activeAt = askedAt;
       onState(state);
@@ -178,13 +191,22 @@ export function connect(onState) {
   };
 
   function askWhenDue() {
-    let pause = Date.now() - activeAt < 30 * 60_000 ? 5000 : 60_000;
+    const idle = Date.now() - activeAt;
+    if (idle > BREAK_AFTER) {
+      showBanner('This page is taking a break. Click anywhere to go on.');
+      return;
+    }
+    let pause = 5000;
     if (phase === 'playing') pause = document.hidden ? 3000 : 900;
+    // The next answer can come from another server, which hears of an action a moment later.
+    if (Date.now() - actedAt < 3000) pause = 900;
+    // Whoever is logged in should still see the start of a game in time.
+    if (idle > QUIET_AFTER) pause = account ? 20_000 : 60_000;
     if (Date.now() - askedAt >= pause) askForNews();
   }
 
   new Worker('/ticker.js').addEventListener('message', askWhenDue);
-  for (const event of ['pointerdown', 'keydown', 'visibilitychange']) {
+  for (const event of ['pointerdown', 'pointermove', 'keydown', 'visibilitychange']) {
     document.addEventListener(event, () => {
       activeAt = Date.now();
     });
@@ -192,12 +214,12 @@ export function connect(onState) {
   askForNews();
 }
 
-/** Shows a message at the top of the page for as long as the problem lasts. */
-function showProblem(text) {
-  const shown = document.querySelector('.problem');
-  if (!text) shown?.remove();
-  else if (shown) shown.textContent = text;
-  else document.body.append(h('p', { class: 'problem', role: 'alert' }, text));
+/** Shows a message at the top of the page until it is replaced, or removed with null. */
+function showBanner(text, kind = '') {
+  const shown = document.querySelector('.banner');
+  if (shown?.textContent === text) return;
+  shown?.remove();
+  if (text) document.body.append(h('p', { class: `banner ${kind}`, role: 'alert' }, text));
 }
 
 /** Shows the name and date of the match day in the top bar. */

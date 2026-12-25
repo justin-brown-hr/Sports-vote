@@ -263,7 +263,7 @@ legend {
   color: #fff;
   font-weight: 600;
 }
-.problem {
+.banner {
   position: fixed;
   z-index: 10;
   top: 0.6rem;
@@ -271,9 +271,12 @@ legend {
   padding: 0.4rem 1rem;
   translate: -50% 0;
   border-radius: 6px;
-  background: var(--red);
+  background: var(--ink);
   color: #fff;
   font-weight: 600;
+}
+.banner.problem {
+  background: var(--red);
 }
 
 .dialog {
@@ -402,6 +405,9 @@ legend {
   display: grid;
   gap: 0.9rem;
   padding: 1.5rem 1.75rem 0.5rem;
+}
+.entry form:last-child {
+  padding-bottom: 1.75rem;
 }
 .watch {
   padding: 0.75rem 1.75rem 1.5rem;

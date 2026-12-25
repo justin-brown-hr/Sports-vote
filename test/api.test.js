@@ -1,4 +1,4 @@
-// The whole API, once with the data in files (on a PC) and once in Redis (on Vercel).
+// The whole API, once with its files in a folder on a PC and once on Vercel.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -6,31 +6,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createApp } from '../src/app.js';
-import { openRedisStore } from '../src/redis-store.js';
-import { openFileStore } from '../src/store.js';
-import { fakeRedis, groupIds, seededRandom, sixCards } from './support.js';
+import { openFolder } from '../src/disk-files.js';
+import { openStore } from '../src/store.js';
+import { fakeVercel } from './fake-vercel.js';
+import { groupIds, seededRandom, sixCards } from './support.js';
 
 const folder = mkdtempSync(path.join(tmpdir(), 'sports-vote-'));
 after(() => rmSync(folder, { recursive: true }));
 
 const coach = { loginId: 'coach', password: 'correct horse' };
-const setupCode = 'let me in, please';
 
-/** Each kind of storage makes a function that opens the same data, also a second time. */
+/** What openStore needs. Every app that starts with the same storage sees the same data. */
 const storages = {
-  'data in files'() {
-    const file = path.join(mkdtempSync(path.join(folder, 'app-')), 'data.json');
-    return () => openFileStore(file);
-  },
-  'data in Redis'() {
-    const redis = fakeRedis();
-    return () => openRedisStore(redis);
-  },
+  'on a PC': () => ({ files: openFolder(mkdtempSync(path.join(folder, 'app-'))) }),
+  'on Vercel': fakeVercel,
 };
 
-function startApp(openStore, options) {
-  const store = openStore();
-  const answer = createApp({ store, random: seededRandom(5), setupCode, ...options });
+function startApp(storage) {
+  const store = openStore(storage);
+  const answer = createApp({ store, random: seededRandom(5) });
 
   /** Acts like one browser: it keeps its own cookie. */
   function browser({ address = '203.0.113.5', cookie = '' } = {}) {
@@ -61,10 +55,10 @@ function startApp(openStore, options) {
   return { browser, store };
 }
 
-async function startWithAdmin(openStore) {
-  const app = startApp(openStore);
+async function startWithAdmin(storage) {
+  const app = startApp(storage);
   const admin = app.browser();
-  assert.equal((await admin.post('setup', { ...coach, code: setupCode })).status, 200);
+  assert.equal((await admin.post('setup', coach)).status, 200);
   return { ...app, admin };
 }
 
@@ -77,38 +71,57 @@ async function logInLead({ admin, browser }, group) {
   return lead;
 }
 
-for (const [storage, prepare] of Object.entries(storages)) {
-  const testApp = (name, run) => test(`${name} (${storage})`, () => run(prepare()));
+for (const [place, prepare] of Object.entries(storages)) {
+  const testApp = (name, run) => test(`${name} (${place})`, () => run(prepare()));
 
-  testApp('only somebody with the setup code can create the admin account', async (openStore) => {
-    const { browser } = startApp(openStore);
+  testApp('the first person creates the admin account, and nobody else can', async (storage) => {
+    const { browser } = startApp(storage);
     const admin = browser();
-    for (const code of ['a wrong guess', undefined, null, 5]) {
-      assert.equal((await admin.post('setup', { ...coach, code })).status, 403);
-    }
-    assert.equal((await admin.post('setup', { ...coach, code: setupCode })).status, 200);
+    assert.equal((await admin.state()).isNew, true);
+    assert.equal((await admin.post('setup', coach)).status, 200);
+    const { account, isNew } = await admin.state();
+    assert.deepEqual([account, isNew], ['admin', false]);
+
+    const late = await browser().post('setup', { loginId: 'thief', password: 'let me in please' });
+    assert.equal(late.status, 403);
+    assert.match(late.error, /already an admin account/);
     assert.equal((await admin.state()).account, 'admin');
   });
 
-  testApp('the setup code also sets a new admin password if it was lost', async (openStore) => {
-    const { admin, browser } = await startWithAdmin(openStore);
-    const password = 'battery staple';
-    const answer = await browser().post('setup', { ...coach, password, code: setupCode });
-    assert.equal(answer.status, 200);
-    assert.equal((await admin.state()).account, null, 'the old login stops working');
-    assert.equal((await browser().post('login', coach)).status, 401);
-    assert.equal((await browser().post('login', { ...coach, password })).status, 200);
-  });
-
-  testApp('without a good setup code on the server, nobody can become admin', async (openStore) => {
-    for (const code of [undefined, '', 'too short']) {
-      const { browser } = startApp(openStore, { setupCode: code });
-      assert.equal((await browser().post('setup', { ...coach, code })).status, 403);
+  testApp('of two people who create the admin account at once, one gets it', async (storage) => {
+    const { browser } = startApp(storage);
+    const people = [coach, { loginId: 'trainer', password: 'battery staple' }];
+    const answers = await Promise.all(people.map((person) => browser().post('setup', person)));
+    assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 403]);
+    for (const [index, { status }] of answers.entries()) {
+      const login = await browser().post('login', people[index]);
+      assert.equal(login.status, status === 200 ? 200 : 401);
     }
   });
 
-  testApp('a lead logs in with the login ID and password the admin chose', async (openStore) => {
-    const { admin, browser } = await startWithAdmin(openStore);
+  testApp('without its lock file, the admin account can be replaced once', async (storage) => {
+    const { admin } = await startWithAdmin(storage);
+    await storage.files.remove('admin-lock.json');
+    const { browser } = startApp(storage);
+    const next = { loginId: 'trainer', password: 'battery staple' };
+
+    // A mistake must not use up the chance.
+    const mistakes = [{ ...next, password: 'short' }, { ...next, loginId: 'group1' }];
+    for (const mistake of mistakes) {
+      assert.equal((await browser().post('setup', mistake)).status, 400);
+    }
+    const trainer = browser();
+    assert.equal((await trainer.post('setup', next)).status, 200);
+    assert.equal((await trainer.state()).account, 'admin');
+    assert.equal((await browser().post('setup', coach)).status, 403);
+
+    assert.equal((await browser({ cookie: admin.cookie }).state()).account, null);
+    assert.equal((await browser().post('login', coach)).status, 401);
+    assert.equal((await browser().post('login', next)).status, 200);
+  });
+
+  testApp('a lead logs in with the login ID and password the admin chose', async (storage) => {
+    const { admin, browser } = await startWithAdmin(storage);
     await admin.post('changeGroup', { group: 'g2', name: 'Tigers', loginId: 'tina' });
     await admin.post('setGroupPassword', { group: 'g2', password: 'volley-2026' });
 
@@ -124,15 +137,15 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal((await lead.state()).account, null);
   });
 
-  testApp('a lead without a password cannot log in', async (openStore) => {
-    const { browser } = await startWithAdmin(openStore);
+  testApp('a lead without a password cannot log in', async (storage) => {
+    const { browser } = await startWithAdmin(storage);
     for (const password of ['', null, undefined]) {
       assert.equal((await browser().post('login', { loginId: 'group3', password })).status, 401);
     }
   });
 
-  testApp('password guessing is stopped after five tries from one address', async (openStore) => {
-    const { browser } = await startWithAdmin(openStore);
+  testApp('password guessing is stopped after five tries from one address', async (storage) => {
+    const { browser } = await startWithAdmin(storage);
     const guess = (password) => browser().post('login', { ...coach, password });
     const answers = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(guess));
     assert.ok(answers.every(({ status }) => status === 401));
@@ -141,24 +154,24 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal((await elsewhere.post('login', coach)).status, 200);
   });
 
-  testApp('on an HTTPS page, the login cookie is only sent over HTTPS', async (openStore) => {
-    const { browser } = await startWithAdmin(openStore);
+  testApp('on an HTTPS page, the login cookie is only sent over HTTPS', async (storage) => {
+    const { browser } = await startWithAdmin(storage);
     const secure = await browser().post('login', coach, { Origin: 'https://sports.example' });
     assert.match(secure.newCookie, /; Secure;/);
     const plain = await browser().post('login', coach, { Origin: 'http://localhost:3000' });
     assert.doesNotMatch(plain.newCookie, /Secure/);
   });
 
-  testApp('two accounts cannot share a login ID', async (openStore) => {
-    const { admin } = await startWithAdmin(openStore);
+  testApp('two accounts cannot share a login ID', async (storage) => {
+    const { admin } = await startWithAdmin(storage);
     for (const loginId of ['group1', 'GROUP1', 'coach']) {
       const answer = await admin.post('changeGroup', { group: 'g2', loginId });
       assert.match(answer.error, /already in use/);
     }
   });
 
-  testApp('only the admin uses the admin actions, and only leads play', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('only the admin uses the admin actions, and only leads play', async (storage) => {
+    const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g1');
     const adminActions = [
       'changeSettings',
@@ -180,20 +193,20 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal((await app.admin.post('constructor')).status, 404);
   });
 
-  testApp('login IDs and the next settings are only shown to the admin', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('login IDs and the next settings are only shown to the admin', async (storage) => {
+    const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g1');
     const adminState = await app.admin.state();
     assert.equal(adminState.groups[0].loginId, 'group1');
     assert.equal(adminState.next.title, 'Match day');
     for (const state of [await lead.state(), await app.browser().state()]) {
       assert.equal(state.next, undefined);
-      assert.doesNotMatch(JSON.stringify(state), /loginId|adminLoginId|passwordHash|sessions/);
+      assert.doesNotMatch(JSON.stringify(state), /loginId|passwordHash|sessions/);
     }
   });
 
-  testApp('a page only gets the state when something changed', async (openStore) => {
-    const { admin, browser } = await startWithAdmin(openStore);
+  testApp('a page only gets the state when something changed', async (storage) => {
+    const { admin, browser } = await startWithAdmin(storage);
     const { tag } = await browser().state();
     assert.equal((await browser().get(`state?have=${tag}`)).status, 204);
     await admin.post('changeSettings', { title: 'Friday' });
@@ -202,8 +215,8 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal(news.match.title, 'Friday');
   });
 
-  testApp('the admin sees which leads have a page open', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('the admin sees which leads have a page open', async (storage) => {
+    const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g3');
     await lead.state();
     const { groups } = await app.admin.state();
@@ -211,8 +224,8 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.deepEqual(online, ['g3']);
   });
 
-  testApp('a lead can only play for their own group', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('a lead can only play for their own group', async (storage) => {
+    const app = await startWithAdmin(storage);
     const leads = { g1: await logInLead(app, 'g1'), g2: await logInLead(app, 'g2') };
     await app.admin.post('startMatch');
     const [active] = (await app.admin.state()).match.active;
@@ -223,8 +236,8 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.deepEqual((await app.admin.state()).match.active, [active]);
   });
 
-  testApp('six leads play a match day, which is stored with a replay', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('six leads play a match day, which is stored with a replay', async (storage) => {
+    const app = await startWithAdmin(storage);
     const leads = {};
     for (const id of groupIds) leads[id] = await logInLead(app, id);
     await app.admin.post('changeSettings', { title: 'Tuesday', date: '2026-12-29' });
@@ -254,26 +267,26 @@ for (const [storage, prepare] of Object.entries(storages)) {
     await app.admin.post('removeResult', { id: days[0].id });
     assert.deepEqual((await spectator.get('history')).days, []);
     assert.equal((await spectator.get(`replay/${days[0].id}`)).status, 404);
-    assert.equal(await app.store.readReplay(days[0].id), null);
+    assert.equal(await app.store.readReplay(days[0].replayId), null);
   });
 
-  testApp('only replays from the history can be opened', async (openStore) => {
-    const { browser } = await startWithAdmin(openStore);
+  testApp('only replays from the history can be opened', async (storage) => {
+    const { browser } = await startWithAdmin(storage);
     for (const id of ['', 'nothing', '..%2Fdata', '%00']) {
       assert.equal((await browser().get(`replay/${id}`)).status, 404, id);
     }
   });
 
-  testApp('a new password logs the lead out', async (openStore) => {
-    const app = await startWithAdmin(openStore);
+  testApp('a new password logs the lead out', async (storage) => {
+    const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g5');
     assert.equal((await lead.state()).account, 'g5');
     await app.admin.post('setGroupPassword', { group: 'g5', password: 'something else' });
     assert.equal((await lead.state()).account, null);
   });
 
-  testApp('the admin needs the current password to change it', async (openStore) => {
-    const { admin, browser } = await startWithAdmin(openStore);
+  testApp('the admin needs the current password to change it', async (storage) => {
+    const { admin, browser } = await startWithAdmin(storage);
     const otherPc = browser();
     await otherPc.post('login', coach);
     assert.equal((await otherPc.state()).account, 'admin');
@@ -287,8 +300,8 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal((await otherPc.post('login', { ...coach, password })).status, 200);
   });
 
-  testApp('the admin can change settings and groups during a game', async (openStore) => {
-    const { admin } = await startWithAdmin(openStore);
+  testApp('the admin can change settings and groups during a game', async (storage) => {
+    const { admin } = await startWithAdmin(storage);
     await admin.post('startMatch');
     assert.equal((await admin.post('changeSettings', { title: 'Friday' })).status, 200);
     assert.equal((await admin.post('changeGroup', { group: 'g4', name: 'Lions' })).status, 200);
@@ -297,20 +310,20 @@ for (const [storage, prepare] of Object.entries(storages)) {
     assert.equal(groups[3].name, 'Lions');
   });
 
-  testApp('logins, settings and a running game are still there later', async (openStore) => {
-    const { admin } = await startWithAdmin(openStore);
+  testApp('logins, settings and a running game are still there later', async (storage) => {
+    const { admin } = await startWithAdmin(storage);
     await admin.post('changeSettings', { title: 'Friday' });
     await admin.post('startMatch');
     const before = await admin.state();
 
-    const later = startApp(openStore).browser({ cookie: admin.cookie });
+    const later = startApp(storage).browser({ cookie: admin.cookie });
     const now = await later.state();
     assert.equal(now.account, 'admin');
     assert.deepEqual(now.match, before.match);
   });
 
-  testApp('late moves are made when somebody opens a page', async (openStore) => {
-    const { admin, browser, store } = await startWithAdmin(openStore);
+  testApp('late moves are made when somebody opens a page', async (storage) => {
+    const { admin, browser, store } = await startWithAdmin(storage);
     await admin.post('startMatch');
     await store.update((db) => {
       db.match.turnEndsAt = Date.now() - 60 * 60 * 1000;

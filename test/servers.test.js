@@ -1,10 +1,14 @@
 // The two ways to run the app: the server for a PC, and the function for Vercel.
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { openFolder } from '../src/disk-files.js';
 import { createLocalServer } from '../src/local-server.js';
-import { fakeRedis } from './support.js';
+import { fakeVercel } from './fake-vercel.js';
 
 async function listen(t, server) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -68,33 +72,38 @@ test('the local server passes requests and answers on, but not a faked address',
   });
 });
 
-test('the Vercel function says so when no database is connected', async () => {
-  const { default: api } = await import('../api/index.js?without-database');
-  const response = await api.fetch(new Request('https://sports.example/api/state'));
-  assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /No database/);
+test('a folder on a PC takes two saves of the same file at the same moment', async () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'sports-vote-'));
+  const files = openFolder(folder);
+  await Promise.all(['1', '2', '3'].map((text) => files.write('replays/a.json', text)));
+  assert.equal((await files.read('replays/a.json')).text, '3');
+  await files.remove('replays/a.json');
+  assert.equal(await files.read('replays/a.json'), null);
+  rmSync(folder, { recursive: true });
 });
 
-test('the Vercel function works with the address before and after the rewrite', async (t) => {
-  const redis = fakeRedis();
-  const database = http.createServer(async (req, res) => {
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    const headers = { Authorization: req.headers.authorization };
-    const answer = await redis.fetch(req.url, { body, headers });
-    res.end(await answer.text());
-  });
-  process.env.KV_REST_API_URL = `http://127.0.0.1:${await listen(t, database)}`;
-  process.env.KV_REST_API_TOKEN = redis.token;
-  process.env.SETUP_CODE = 'let me in, please';
-  const { default: api } = await import('../api/index.js?with-database');
+test('the Vercel function says so when it has no storage', async () => {
+  const { default: api } = await import('../api/index.js?without-storage');
+  const response = await api.fetch(new Request('https://sports.example/api/state'));
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /no storage yet/);
+});
 
-  const account = { loginId: 'coach', password: 'correct horse', code: 'let me in, please' };
+test('the Vercel function works with the address before and after the rewrite', async () => {
+  const { blob, cache } = fakeVercel();
+  // On Vercel, every request brings the shared cache and a token for the connected Blob store.
+  const payload = JSON.stringify({ exp: Date.now() / 1000 + 3600 });
+  blob.token = `header.${Buffer.from(payload).toString('base64url')}.signature`;
+  const context = { cache, headers: { 'x-vercel-oidc-token': blob.token } };
+  globalThis[Symbol.for('@vercel/request-context')] = { get: () => context };
+  process.env.BLOB_STORE_ID = `store_${blob.id}`;
+  const { default: api } = await import('../api/index.js?with-storage');
+
   const setup = await api.fetch(
     new Request('https://sports.example/api?path=setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(account),
+      body: JSON.stringify({ loginId: 'coach', password: 'correct horse' }),
     }),
   );
   assert.equal(setup.status, 200);
@@ -103,4 +112,5 @@ test('the Vercel function works with the address before and after the rewrite', 
     const request = new Request(`https://sports.example/${place}`, { headers: { cookie } });
     assert.equal((await (await api.fetch(request)).json()).account, 'admin', place);
   }
+  assert.deepEqual([...blob.files.keys()].sort(), ['admin-lock.json', 'sports-vote.json']);
 });

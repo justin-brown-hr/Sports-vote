@@ -7,8 +7,8 @@ import {
   changeGroup,
   checkLogin,
   closeSession,
+  createTryLimit,
   hashPassword,
-  isSameSecret,
   openSession,
   passwordMatches,
   sessionAccount,
@@ -32,8 +32,6 @@ import {
 } from './match.js';
 import { RuleError, secureRandom } from './rules.js';
 
-const MAX_TRIES = 5; // wrong logins from one address, before it has to wait
-
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -42,34 +40,38 @@ class HttpError extends Error {
 }
 
 /** Returns a function that answers every request to an address under /api/. */
-export function createApp({ store, random = secureRandom, setupCode = null }) {
+export function createApp({ store, random = secureRandom }) {
+  const tries = createTryLimit();
+  let catchingUp = null;
+
   // Actions return nothing, or a response if there is something to say.
   const openActions = {
+    /** Creates the admin account. If there is one, its lock file has to be deleted first. */
     async setup(context) {
       const { address, body } = context;
-      await countTry(address);
-      if (!setupCode) {
-        throw new HttpError(403, 'The server has no setup code. README.md explains how to set it.');
-      }
-      if (setupCode.length < 12) {
-        throw new HttpError(403, 'The setup code on the server needs at least 12 characters.');
-      }
-      if (!isSameSecret(body.code, setupCode)) {
-        throw new HttpError(403, 'This setup code is wrong.');
-      }
+      tries.count(address);
+      const { admin } = await store.read();
+      if (admin.passwordHash && (await store.isLocked())) throw adminExists();
       const hash = await hashPassword(body.password);
-      await store.update((db) => setAdmin(db, body.loginId, hash));
+      // On a copy first, so that a mistake in the login ID doesn't close the lock again.
+      setAdmin(structuredClone(await store.read()), body.loginId, hash);
+      await store.lock();
+      await store.update((db) => {
+        // Of two people who do this at the same time, only the first one gets the account.
+        if (db.admin.passwordHash !== admin.passwordHash) throw adminExists();
+        setAdmin(db, body.loginId, hash);
+      });
       return logIn(context, 'admin');
     },
     async login(context) {
       const { address, body } = context;
-      await countTry(address);
+      tries.count(address);
       const account = await checkLogin(await store.read(), body.loginId, body.password);
       if (!account) throw new HttpError(401, 'Wrong login ID or password.');
       return logIn(context, account);
     },
-    async logout({ request, token }) {
-      await store.update((db) => closeSession(db, token));
+    async logout({ account, request, token }) {
+      if (account) await store.update((db) => closeSession(db, token));
       return json({}, { 'Set-Cookie': cookie(request, '', 0) });
     },
   };
@@ -100,32 +102,37 @@ export function createApp({ store, random = secureRandom, setupCode = null }) {
     startMatch: () => store.update((db) => startMatch(db, random)),
     stopMatch: () => store.update(stopMatch),
     async removeResult({ body }) {
-      await store.update((db) => removeResult(db, body.id));
-      await store.removeReplay(body.id);
+      const { replayId } = await store.update((db) => removeResult(db, body.id));
+      await store.removeReplay(replayId);
     },
   };
 
-  async function countTry(address) {
-    if ((await store.addTry(address)) > MAX_TRIES) {
-      throw new RuleError('Too many tries. Wait 30 seconds, then try again.');
-    }
-  }
-
   async function logIn({ address, request }, account) {
-    await store.clearTries(address);
+    tries.clear(address);
     const token = await store.update((db) => openSession(db, account));
     return json({ account }, { 'Set-Cookie': cookie(request, token, SESSION_SECONDS) });
   }
 
   /** Nothing runs between requests, so the moves of late groups are made when somebody asks. */
-  async function currentData() {
-    if (isOverdue(await store.read())) await store.update((db) => catchUp(db, random));
+  async function currentData(token) {
+    let data = await store.read();
+    // This browser may have logged in through another server a moment ago.
+    if (token && !sessionAccount(data, token)) data = await store.read({ isUrgent: true });
+    if (isOverdue(data)) {
+      // All pages notice this at about the same time, but once is enough.
+      catchingUp ??= store
+        .update((db) => catchUp(db, random))
+        .finally(() => {
+          catchingUp = null;
+        });
+      await catchingUp;
+    }
     return store.read();
   }
 
   async function act(name, request, token) {
     const body = await readBody(request);
-    const account = sessionAccount(await currentData(), token);
+    const account = sessionAccount(await currentData(token), token);
     // Vercel sets this header itself, so a visitor can't fake it.
     const address = request.headers.get('x-forwarded-for') ?? 'unknown';
     const context = { account, address, body, request, token };
@@ -146,13 +153,13 @@ export function createApp({ store, random = secureRandom, setupCode = null }) {
 
   /** Sends the state, or nothing if the page already has it. */
   async function sendState(token, tagOfPage) {
-    const data = await currentData();
+    const data = await currentData(token);
     const account = sessionAccount(data, token);
-    if (account) await store.markOnline(account);
-    const state = viewFor(data, account, await store.online());
+    if (account) store.markOnline(account);
+    const state = viewFor(data, account, store.online());
     const tag = createHash('sha256').update(JSON.stringify(state)).digest('hex').slice(0, 16);
     if (tag === tagOfPage) return new Response(null, { status: 204 });
-    return json({ ...state, now: Date.now(), tag });
+    return json({ ...state, now: Date.now(), savedAt: data.savedAt, tag });
   }
 
   function viewFor(data, account, online) {
@@ -160,6 +167,7 @@ export function createApp({ store, random = secureRandom, setupCode = null }) {
     const switchTo = openSwitchCards(data)[account];
     return {
       account, // 'admin', a group id, or null for spectators
+      isNew: !data.admin.passwordHash,
       groups: data.groups.map(({ id, name, color, loginId, passwordHash }) => ({
         id,
         name,
@@ -170,19 +178,20 @@ export function createApp({ store, random = secureRandom, setupCode = null }) {
       games: gameList,
       match: viewMatch(data, account),
       switchCard: switchTo ? { sport: switchTo, used: Boolean(data.next.claims[account]) } : null,
-      ...(isAdmin && { adminLoginId: data.admin.loginId, next: data.next.settings }),
+      ...(isAdmin && { next: data.next.settings }),
     };
   }
 
   async function sendHistory(token) {
-    const data = await currentData();
+    const data = await currentData(token);
     const account = sessionAccount(data, token);
     return json({ account, games: gameList, days: data.history.toReversed() });
   }
 
   async function sendReplay(id) {
     const { history } = await store.read();
-    const replay = history.some((day) => day.id === id) && (await store.readReplay(id));
+    const day = history.find((one) => one.id === id);
+    const replay = day && (await store.readReplay(day.replayId));
     if (!replay) throw new HttpError(404, 'There is no replay of this match day.');
     return new Response(replay, { headers: { 'Content-Type': 'application/json' } });
   }
@@ -203,12 +212,18 @@ export function createApp({ store, random = secureRandom, setupCode = null }) {
       throw new HttpError(404, 'That address does not exist.');
     } catch (error) {
       const status = error.status ?? (error instanceof RuleError ? 400 : 500);
-      if (status === 500) console.error(error);
+      if (status >= 500) console.error(error);
       const message = status === 500 ? 'Something went wrong on the server.' : error.message;
       return json({ error: message }, {}, status);
     }
   };
 }
+
+const adminExists = () =>
+  new HttpError(
+    403,
+    'There is already an admin account. If its password is lost, delete admin-lock.json first.',
+  );
 
 async function readBody(request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) {

@@ -101,7 +101,7 @@ test('a finished game is stored as a history card', () => {
   db.groups[0].name = 'New name';
 
   const [day] = db.history;
-  assert.equal(day.id, id);
+  assert.equal(day.replayId, id);
   assert.equal(day.date, '2026-12-29');
   assert.equal(day.title, 'Tuesday');
   assert.equal(day.game, 'shootout');
@@ -155,10 +155,11 @@ test('stopping a game stores nothing and gives the switch cards back', () => {
 
 test('removing a match day also takes its tickets off the screens', () => {
   const db = makeDb({ history: twoDays() });
-  const { id } = playToTheEnd(db);
+  const replay = playToTheEnd(db);
+  const { id } = db.match;
   removeResult(db, 'first');
   assert.equal(viewMatch(db).phase, 'finished');
-  removeResult(db, id);
+  assert.equal(removeResult(db, id).replayId, replay.id);
   assert.equal(viewMatch(db).phase, 'lobby');
   assert.deepEqual(
     db.history.map((day) => day.id),

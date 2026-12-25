@@ -6,6 +6,8 @@ import { checkFields, text } from './checks.js';
 import { RuleError } from './rules.js';
 
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const MAX_TRIES = 5; // wrong logins from one address, before it has to wait
+const TRY_TIME = 30_000;
 
 const scryptKey = promisify(scrypt);
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -51,10 +53,20 @@ export function closeSession(db, token) {
   if (token) delete db.sessions[hashToken(token)];
 }
 
-/** Compares two secrets in a way that doesn't reveal how much of a guess was right. */
-export function isSameSecret(guess, secret) {
-  const digest = (text) => createHash('sha256').update(text).digest();
-  return typeof guess === 'string' && timingSafeEqual(digest(guess), digest(secret));
+/** Slows down password guessing. Every server counts on its own. */
+export function createTryLimit() {
+  const tries = new Map(); // address -> { count, until }
+  return {
+    count(address, now = Date.now()) {
+      for (const [old, { until }] of tries) if (until <= now) tries.delete(old);
+      const { count, until } = tries.get(address) ?? { count: 0, until: now + TRY_TIME };
+      tries.set(address, { count: count + 1, until });
+      if (count >= MAX_TRIES) {
+        throw new RuleError('Too many tries. Wait 30 seconds, then try again.');
+      }
+    },
+    clear: (address) => tries.delete(address),
+  };
 }
 
 /** Creates the admin account, or gives it a new login if the password was lost. */

@@ -1,10 +1,7 @@
-import { post } from './base.js';
+import { get, post } from './base.js';
 
 const form = document.querySelector('form');
 const error = document.querySelector('.form-error');
-
-// On a PC, npm start shows a link that already has the code.
-form.elements.code.value = decodeURIComponent(location.hash.slice(1));
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -20,3 +17,10 @@ form.addEventListener('submit', async (event) => {
     error.textContent = reason.message;
   }
 });
+
+try {
+  const { isNew } = await get('state');
+  document.querySelector('#exists').hidden = isNew;
+} catch (reason) {
+  error.textContent = reason.message;
+}

@@ -12,18 +12,20 @@ The big screen and the history need no login. Anyone who knows the address can o
 
 ## Put it online with Vercel
 
-The app runs on Vercel, which also takes care of HTTPS. The data is in an Upstash Redis database, because Vercel doesn't keep files. The free plans of both are enough for a few match days a week.
+The app only needs Vercel. It keeps its data as JSON files in a Blob store, which is Vercel's own file storage. The free plan is enough.
 
-1. Push this project to a GitHub repository. In Vercel, choose **Add New → Project** and import it. The settings come from `vercel.json`, so just press **Deploy**.
-2. In the project, open **Storage**, add **Upstash for Redis** from the Marketplace and connect it to the project. Keep the names of the environment variables as they are. If you can choose a region, take the one where your Vercel functions run (Washington, D.C. unless you changed it).
-3. Open **Settings → Environment Variables** and add `SETUP_CODE` with a secret text of at least 12 characters. Whoever knows it can become the admin, so don't share it.
-4. Open **Deployments** and choose **Redeploy** for the newest one, so that it gets the new variables.
-5. Open `https://your-project.vercel.app/setup`, enter the setup code and create the admin account.
-6. Set a password for each group lead under **Groups and logins**.
+Only the owner of the GitHub repository can do this, because Vercel doesn't let collaborators import a personal repository.
+
+1. Log in at [vercel.com/new](https://vercel.com/new) with the GitHub account that owns the repository, import it and click **Deploy**. If it isn't in the list, click **Adjust GitHub App Permissions** and add it.
+2. In the new project, open **Storage**, click **Create Storage** and choose **Blob**. Set the access to **Private**, because the app doesn't work with a public store.
+3. Open **Deployments**, click **…** next to the newest one and choose **Redeploy**, so that the app gets the store.
+4. Open the address under **Settings → Domains** right away. The first person who opens the app creates the admin account. Then set a password for each group lead under **Groups and logins**.
 
 From then on, every push to GitHub updates the app. The data stays.
 
-If a page says that no database is connected, repeat steps 2 and 4.
+If a page says that the app has no storage yet, repeat steps 2 and 3.
+
+The free plan allows 10,000 reads and 2,000 saves in the Blob store each month. Two match days a week need less than a third of that. Looking through the store on Vercel counts too, and if the limit is reached, Vercel locks the store for 30 days.
 
 ## Try it on a PC
 
@@ -33,7 +35,7 @@ You need [Node.js](https://nodejs.org) 24. There is nothing else to install.
 npm start
 ```
 
-The window shows a link to create the admin account. This copy has its own data in the `data` folder, separate from the one online. Only this PC can open it. To let other PCs in your network try it, start it with `HOST=0.0.0.0 npm start`.
+Then open http://localhost:3000 and create the admin account. This copy has its own data in the `data` folder, separate from the one online. Only this PC can open it. To let other PCs in your network try it, start it with `HOST=0.0.0.0 npm start`.
 
 ## A match day
 
@@ -52,20 +54,18 @@ The window shows a link to create the admin account. This copy has its own data 
 
 ## If the admin password is lost
 
-Open `/setup`, enter the setup code and set a new password. All other data stays.
-
-- **Online,** the code is `SETUP_CODE` in the Vercel settings. If you removed it, add it again and redeploy.
-- **On a PC,** `npm start` shows a link that already has the code.
+1. Delete the file `admin-lock.json`. Online, it is in the Blob store under **Storage** on Vercel. On a PC, it is in the `data` folder.
+2. Open `/setup` and create a new admin account. All other data stays.
 
 ## Code
 
 - `src/rules.js` has the six cards and how they are dealt, `src/games/` the rules of each game, and `src/match.js` a match day from start to finish.
 - `src/app.js` is the API. It checks every move, so the pages can't be used to cheat. On Vercel, `api/index.js` runs it. On a PC, `scripts/start.js` does.
-- `src/redis-store.js` keeps the data online, `src/store.js` in files.
+- `src/store.js` keeps the data. Its files are in Vercel Blob (`src/blob-files.js`) or in a folder on a PC (`src/disk-files.js`).
 - `public/` has the pages. `stage.js` draws a match day, and each game has a file of its own.
 
-Nothing runs between requests. The pages ask for news about once a second during a game, and the moves of late groups are made when the next page asks.
+Nothing runs between requests. The pages ask for news about once a second during a game, and the moves of late groups are made when the next page asks. Vercel can run several servers at the same time. They tell each other the news through Vercel's Runtime Cache, so they rarely have to read the files.
 
 To add a game, write its rules in `src/games/` and its page in `public/`, then add it to `src/games/index.js` and to `gameViews` in `public/stage.js`. The tests in `test/games.test.js` check every game against the shared rules. They need a random move for the new game.
 
-Run the tests with `npm test`.
+To run the tests, use `npm install` once and then `npm test`.

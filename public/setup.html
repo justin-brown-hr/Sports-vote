@@ -13,14 +13,14 @@
       <header>
         <img src="/ball.svg" alt="" width="64" height="64" />
         <h1>Admin account</h1>
-        <p>Create it here for the team lead, or set a new password if the old one is lost.</p>
+        <p>The team lead uses it to set up and start the match days.</p>
       </header>
       <form>
-        <label class="row">
-          Setup code
-          <input name="code" autocomplete="off" spellcheck="false" required />
-          <small>The SETUP_CODE from the settings of your Vercel project.</small>
-        </label>
+        <p id="exists" hidden>
+          There is already an admin account. <a href="/">Log in</a> with it. If its password is lost,
+          delete the file <strong>admin-lock.json</strong> where the app keeps its data, then create
+          a new account here.
+        </p>
         <label class="row">
           Login ID
           <input name="loginId" value="admin" autocomplete="username" spellcheck="false" required />
@@ -35,7 +35,7 @@
           <input name="again" type="password" autocomplete="new-password" required />
         </label>
         <p class="form-error" role="alert"></p>
-        <button class="button main">Save admin account</button>
+        <button class="button main">Create admin account</button>
       </form>
     </main>
   </body>

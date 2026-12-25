@@ -1,5 +1,6 @@
 // Match days: preparing the next one, playing it, and storing the result.
 
+import { randomBytes } from 'node:crypto';
 import { checkFields, oneOf, optionalDate, text, wholeNumber, yesNo } from './checks.js';
 import { gameList, games } from './games/index.js';
 import { RuleError, freePicks, pick, possibleDeals, sportOf, switchCards } from './rules.js';
@@ -148,12 +149,14 @@ export function stopMatch(db) {
   db.match = null;
 }
 
+/** Returns the removed match day, whose replay is still stored. */
 export function removeResult(db, id) {
   const index = db.history.findIndex((day) => day.id === id);
   if (index === -1) throw new RuleError('This match day is already gone.');
-  db.history.splice(index, 1);
+  const [day] = db.history.splice(index, 1);
   if (db.match?.id === id) db.match = null;
   db.next.claims = {}; // Switch cards depend on the last two results.
+  return day;
 }
 
 /** What an account may see. Spectators have no account. */
@@ -243,8 +246,12 @@ function finish(db, now) {
   const { date, frames, game, gameId, id, settings } = match;
   // Names and colors can change later. The history keeps the ones from this day.
   const groups = db.groups.map((group) => ({ id: group.id, name: group.name, color: group.color }));
+  // If two servers end the game at the same time, only one result counts. With different names,
+  // the replay of the other one can't replace the right one.
+  const replayId = `${id}-${randomBytes(4).toString('hex')}`;
   db.history.push({
     id,
+    replayId,
     date,
     title: settings.title,
     game: gameId,
@@ -254,7 +261,7 @@ function finish(db, now) {
   });
 
   match.frames = [];
-  return { id, games: gameList, groups, frames: [...frames, frameOf(match)] };
+  return { id: replayId, games: gameList, groups, frames: [...frames, frameOf(match)] };
 }
 
 function requirePlaying(db) {
