@@ -1,0 +1,1393 @@
+/* Barlow and Barlow Condensed, under the SIL Open Font License (fonts/LICENSE). */
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/barlow-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/barlow-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-700.woff2') format('woff2');
+}
+
+:root {
+  --ink: #17211c;
+  --ink-soft: #55625a;
+  --page: #e8ede9;
+  --paper: #fff;
+  --line: #cbd5cd;
+  --night: #13201a;
+  --night-line: #3a4e42;
+  --pitch: #2f7d46;
+  --floor: #dcaa66;
+  --yellow: #ffd60a;
+  --red: #c01f38;
+  --blue: #1d5fa8;
+  --focus: var(--blue);
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --edge: clamp(1rem, 3vw, 2.5rem);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 1rem/1.45 'Barlow', system-ui, sans-serif;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font: 700 1.75rem/1.05 var(--display);
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+}
+
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--blue);
+}
+
+small {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Buttons and forms ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 1rem/1.2 'Barlow', system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover {
+  background: #eef2ef;
+}
+.button.main {
+  background: var(--yellow);
+}
+.button.main:hover {
+  background: #ffe34d;
+}
+.button.danger {
+  border-color: var(--red);
+  color: var(--red);
+}
+.button.small {
+  min-height: 2.25rem;
+  padding: 0.2rem 0.75rem;
+  border-width: 1px;
+  font-size: 0.9375rem;
+}
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.button .bib {
+  width: 1.5rem;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #8b988f;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.2 'Barlow', system-ui, sans-serif;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 1.2rem;
+  min-height: 1.2rem;
+  margin: 0;
+  accent-color: var(--pitch);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+}
+.row {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.check small {
+  display: block;
+}
+
+.segments {
+  display: flex;
+  margin-bottom: 0.3rem;
+}
+.segments label {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 2.5rem;
+  border: 1px solid #8b988f;
+  cursor: pointer;
+}
+.segments label + label {
+  border-left: 0;
+}
+.segments label:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.segments label:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.segments input {
+  position: absolute;
+  opacity: 0;
+}
+.segments label:has(:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.segments label:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+.choice {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #8b988f;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.choice small {
+  display: block;
+}
+
+.form-error {
+  min-height: 1.45em;
+  color: var(--red);
+  font-weight: 600;
+}
+
+.notice {
+  position: fixed;
+  z-index: 10;
+  bottom: 1.25rem;
+  left: 50%;
+  max-width: min(36rem, calc(100vw - 2rem));
+  padding: 0.75rem 1.25rem;
+  translate: -50% 0;
+  border-radius: 6px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--yellow), 0 8px 24px #0006;
+  color: #fff;
+  font-weight: 600;
+}
+.problem {
+  position: fixed;
+  z-index: 10;
+  top: 0.6rem;
+  left: 50%;
+  padding: 0.4rem 1rem;
+  translate: -50% 0;
+  border-radius: 6px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.dialog::backdrop {
+  background: #0b1410b3;
+}
+.dialog form,
+.dialog > div {
+  display: grid;
+  gap: 1.1rem;
+}
+.login-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 6px;
+  background: var(--page);
+}
+.login-details dd {
+  margin: 0;
+  font-weight: 600;
+  user-select: all;
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  min-height: 3.5rem;
+  padding: 0.35rem var(--edge);
+  background: var(--night);
+  color: #fff;
+  --focus: var(--yellow);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: inherit;
+  font: 700 1.5rem/1 var(--display);
+  text-decoration: none;
+}
+.match-title {
+  padding-left: 1.1rem;
+  border-left: 1px solid var(--night-line);
+}
+.topbar nav {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-left: auto;
+}
+.topbar nav a,
+.topbar nav button {
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.topbar nav [aria-current] {
+  font-weight: 600;
+  text-decoration-color: var(--yellow);
+  text-decoration-thickness: 3px;
+}
+
+/* ---------- Login ---------- */
+
+.entrance {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.entrance::before,
+.entrance::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0 50% 0 0;
+  background: url('/pitch.svg') right center / cover;
+}
+.entrance::after {
+  inset: 0 0 0 50%;
+  background: url('/floor.svg') left center / cover;
+}
+.entry {
+  --cut: 11.5rem;
+  display: grid;
+  width: min(23rem, 100%);
+  background: var(--paper);
+  mask:
+    radial-gradient(0.8rem at 0 var(--cut), #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(0.8rem at 100% var(--cut), #0000 97%, #000) right / 51% 100% no-repeat;
+}
+.entry header {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  height: var(--cut);
+  padding: 1rem 1.75rem;
+  border-bottom: 2px dashed var(--line);
+  text-align: center;
+}
+.entry h1 {
+  font-size: 2.25rem;
+}
+.entry p {
+  text-wrap: balance;
+}
+.entry form {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.5rem 1.75rem 0.5rem;
+}
+.watch {
+  padding: 0.75rem 1.75rem 1.5rem;
+  text-align: center;
+}
+
+/* ---------- Admin panel ---------- */
+
+.setup {
+  display: grid;
+  grid-template-columns: minmax(19rem, 24rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+  max-width: 100rem;
+  margin: 0 auto;
+  padding: 1.25rem var(--edge) 3rem;
+}
+.column {
+  display: grid;
+  gap: 1.25rem;
+}
+.card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.card form {
+  display: grid;
+  gap: 1.1rem;
+}
+.start {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 -1.4rem -1.4rem;
+  padding: 1rem 1.4rem 1.4rem;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  background: var(--paper);
+}
+.hint {
+  max-width: 65ch;
+  color: var(--ink-soft);
+}
+.inline-form {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: end;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  text-align: left;
+  font-weight: 600;
+}
+thead th {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+th,
+td {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.groups input:not([type='checkbox'], [type='color']) {
+  min-width: 8rem;
+}
+.bib-picker {
+  position: relative;
+  display: block;
+  width: 2.4rem;
+  cursor: pointer;
+}
+.bib-picker input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bib-picker:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+}
+.password {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+.status {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+.status.online {
+  color: #1f6b38;
+  font-weight: 600;
+}
+/* ---------- History ---------- */
+
+.page {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 100rem;
+  margin: 0 auto;
+  padding: 1.5rem var(--edge) 3rem;
+}
+.page h1 {
+  font-size: 2.25rem;
+}
+.page .hint:empty {
+  display: none;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(28rem, 100%), 1fr));
+  gap: 1.25rem;
+}
+.day {
+  --stub: 5.75rem;
+  display: grid;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  background: var(--paper);
+  mask:
+    radial-gradient(0.6rem at var(--stub) 0, #0000 96%, #000) top / 100% 51% no-repeat,
+    radial-gradient(0.6rem at var(--stub) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
+}
+.day-date {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  border-right: 2px dashed var(--paper);
+  background: var(--night);
+  color: #fff;
+  font: 600 1.125rem/1.1 var(--display);
+}
+.day-date strong {
+  font: 700 3.5rem/1 var(--display);
+}
+.day-body {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+.day h2 {
+  overflow-wrap: anywhere;
+}
+.day .buttons {
+  margin-top: 0.7rem;
+}
+.mini-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  margin-top: 0.7rem;
+  border-radius: 6px;
+}
+.mini-field {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.75rem 0.6rem 0.65rem;
+  background: url('/pitch.svg') right center / cover;
+  color: #fff;
+}
+.mini-field.volleyball {
+  background: url('/floor.svg') left center / cover;
+  color: var(--ink);
+}
+.mini-field li {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.2rem;
+  font: 600 1rem/1.05 var(--display);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.mini-field .bib {
+  width: min(3rem, 100%);
+}
+.mini-tag {
+  padding: 0.1rem 0.35rem 0.15rem;
+  white-space: nowrap;
+  border-radius: 3px;
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+/* ---------- Match day ---------- */
+
+.live {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 40rem;
+  background: var(--night);
+}
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem var(--edge);
+  background: var(--paper);
+}
+.panel .check,
+.panel p {
+  align-self: center;
+}
+.stage {
+  position: relative;
+  --bib: clamp(4.5rem, 8.4vw, 9rem);
+  --pack: clamp(4.75rem, 7.4vw, 9rem);
+  --focus: var(--yellow);
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(15rem, 1fr) auto auto;
+  min-height: 0;
+  color: #fff;
+}
+
+.fields {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 1fr 1fr;
+  min-height: 0;
+}
+.field {
+  position: relative;
+  display: grid;
+  place-content: center;
+  padding: 3.5rem 1rem 1rem;
+}
+.field.football {
+  background: url('/pitch.svg') right center / cover;
+}
+.field.volleyball {
+  background: url('/floor.svg') left center / cover;
+  color: var(--ink);
+}
+/* The net between the pitch and the hall */
+.field.volleyball::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -8px;
+  width: 16px;
+  border-inline: 4px solid #fff;
+  background:
+    repeating-linear-gradient(#fff 0 1px, #0000 1px 8px),
+    repeating-linear-gradient(90deg, #fff 0 1px, #0000 1px 4px),
+    #17211ccc;
+}
+.field h2 {
+  position: absolute;
+  top: 0;
+  left: var(--edge);
+  padding: 0.3rem 1.1rem 0.45rem;
+  border-radius: 0 0 8px 8px;
+  background: var(--night);
+  color: #fff;
+  font-size: clamp(1.75rem, 2.8vw, 3.5rem);
+}
+.field.volleyball h2 {
+  right: var(--edge);
+  left: auto;
+}
+
+.slots {
+  display: flex;
+  gap: clamp(1rem, 2.6vw, 3.5rem);
+}
+.slot {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(2.25rem, auto) 1.75rem / var(--bib);
+  align-content: start;
+  justify-items: center;
+  gap: 0.35rem;
+  width: var(--bib);
+}
+.player {
+  display: block;
+  width: 100%;
+}
+.bib {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bib-shape {
+  stroke: #fff;
+  stroke-width: 4;
+}
+:is(.card, .button, .panel) .bib-shape {
+  stroke: var(--ink);
+}
+.bib text {
+  font: 700 56px var(--display);
+  text-anchor: middle;
+}
+.bib.free .bib-shape {
+  fill: #0002;
+  stroke-dasharray: 7 6;
+  stroke-opacity: 0.8;
+}
+.volleyball .bib.free .bib-shape {
+  stroke: var(--ink);
+  stroke-opacity: 0.5;
+}
+.name {
+  width: max-content;
+  max-width: calc(var(--bib) * 1.25);
+  font: 600 clamp(1.125rem, 1.6vw, 1.75rem) / 1.1 var(--display);
+  text-align: center;
+}
+.active .bib-shape {
+  stroke: var(--yellow);
+  stroke-width: 7;
+}
+.active .player {
+  animation: hop 1.1s ease-in-out infinite;
+}
+
+.gloves {
+  width: 1.15em;
+  height: 1.15em;
+  fill: currentColor;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 4px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  min-height: 5rem;
+  padding: 0.75rem var(--edge);
+  background: var(--night);
+}
+.message,
+.clock {
+  font: 700 clamp(1.75rem, 2.7vw, 3.25rem) / 1 var(--display);
+}
+/* The referee's yellow card marks whose turn it is */
+[data-phase='playing'] .message::before {
+  content: '';
+  display: inline-block;
+  width: 0.6em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  rotate: 8deg;
+  border-radius: 0.08em;
+  background: var(--yellow);
+  vertical-align: -0.08em;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.actions .button {
+  border-color: transparent;
+}
+.clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.clock.hurry {
+  color: var(--yellow);
+}
+
+.bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  min-height: calc(var(--pack) * 1.4 + 2.75rem);
+  padding: 1.25rem var(--edge) 1.5rem;
+  background: #1c2e25;
+}
+
+.bench h3 {
+  margin: 0 0 0.6rem;
+  color: #b7c7bd;
+  font: 600 1rem/1.2 'Barlow', system-ui, sans-serif;
+}
+.queue {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+.queue li {
+  width: calc(var(--bib) * 0.3);
+}
+.queue .active {
+  width: calc(var(--bib) * 0.52);
+  margin-right: 0.3rem;
+}
+.hidden-cards {
+  justify-self: end;
+}
+.hidden-cards p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font: 600 clamp(1.25rem, 1.7vw, 2rem) / 1.2 var(--display);
+}
+.hidden-cards strong {
+  min-width: 1ch;
+  font-size: 1.6em;
+  line-height: 1;
+}
+
+.packs {
+  display: flex;
+  gap: clamp(0.6rem, 1.3vw, 1.75rem);
+}
+.pack {
+  position: relative;
+  display: block;
+  width: var(--pack);
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    translate 0.2s,
+    rotate 0.2s;
+}
+.pack:disabled {
+  cursor: default;
+}
+.pack:enabled:is(:hover, :focus-visible) {
+  translate: 0 -0.6rem;
+  rotate: -2deg;
+}
+.foil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-linear-gradient(90deg, #17211c40 0 1px, #0000 1px 5px) top / 100% 12% no-repeat,
+    repeating-linear-gradient(90deg, #17211c40 0 1px, #0000 1px 5px) bottom / 100% 12% no-repeat,
+    linear-gradient(112deg, #8e9aa3, #e6ecef 20%, #a0acb5 36%, #d3dbe0 55%, #87939c 72%, #ebf0f2 86%, #9da9b2);
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 8px 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 51%
+      repeat-x;
+}
+.pack-number {
+  font: 700 calc(var(--pack) * 0.62) / 1 var(--display);
+}
+.slip {
+  position: absolute;
+  inset: 2% 8% 40%;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 9%;
+  border-radius: 3px;
+  font: 700 calc(var(--pack) * 0.2) / 1 var(--display);
+  visibility: hidden;
+}
+.slip-duty {
+  display: flex;
+  align-items: center;
+  gap: 0.2em;
+  margin-top: 0.1em;
+  font-size: 0.75em;
+}
+.slip:has(.slip-duty) {
+  padding-top: 4%;
+}
+.pack.football .slip {
+  background: var(--pitch);
+  box-shadow: inset 0 0 0 2px #fff;
+  color: #fff;
+}
+.pack.volleyball .slip {
+  background: var(--floor);
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+.pack.open .slip {
+  visibility: visible;
+}
+.pack.open .foil {
+  clip-path: polygon(0 36%, 12% 32%, 26% 37%, 40% 31%, 56% 36%, 72% 30%, 86% 35%, 100% 31%, 100% 100%, 0 100%);
+}
+.pack.open .pack-number {
+  translate: 0 22%;
+  opacity: 0.55;
+}
+.pack.tearing {
+  animation: shake 0.55s;
+}
+.pack.tearing .slip {
+  visibility: visible;
+  animation: rise 0.4s 0.75s both;
+}
+.pack.tearing .foil {
+  animation: tear 0.3s 0.55s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pack.tearing .foil {
+    clip-path: polygon(0 36%, 12% 32%, 26% 37%, 40% 31%, 56% 36%, 72% 30%, 86% 35%, 100% 31%, 100% 100%, 0 100%);
+  }
+}
+
+.squad {
+  display: flex;
+  grid-column: 1 / 3;
+  gap: clamp(0.75rem, 1.6vw, 2rem);
+}
+.squad li {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.3rem;
+  width: calc(var(--bib) * 0.85);
+}
+.squad li:not(.online) .player {
+  opacity: 0.55;
+}
+.here {
+  color: var(--yellow);
+  font-weight: 600;
+}
+.rules {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 46ch;
+  font-size: clamp(1rem, 1.15vw, 1.375rem);
+}
+
+.tickets {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(0.6rem, 1.1vw, 1.5rem);
+}
+.ticket {
+  --stub: clamp(3.4rem, 4.8vw, 6.5rem);
+  display: grid;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  min-height: calc(var(--pack) * 1.05);
+  background: var(--paper);
+  mask:
+    radial-gradient(0.5rem at var(--stub) 0, #0000 96%, #000) top / 100% 51% no-repeat,
+    radial-gradient(0.5rem at var(--stub) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
+  color: var(--ink);
+}
+.stub {
+  display: grid;
+  place-items: center;
+  padding: 0.45rem;
+  border-right: 2px dashed #fff;
+  background: var(--pitch);
+}
+.ticket.volleyball .stub {
+  background: var(--floor);
+}
+.details {
+  display: grid;
+  align-content: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0.7rem 0.5rem 0.85rem;
+  overflow-wrap: break-word;
+}
+.details strong {
+  font: 700 clamp(1.4rem, 1.9vw, 2.4rem) / 1 var(--display);
+}
+.duty {
+  display: flex;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+.duty .gloves {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+/* One card for each group: scores in the shootout, bids on deadline day */
+.lineup {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: clamp(0.5rem, 1vw, 1.25rem);
+}
+.lineup li {
+  display: grid;
+  flex: 0 1 18rem;
+  grid-template: auto auto / clamp(2.75rem, 3.8vw, 5rem) minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+  min-height: calc(var(--pack) * 1.15);
+  padding: 0.75rem;
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background: #2a4034;
+}
+.lineup .active {
+  border-color: var(--yellow);
+}
+.lineup :is(.player, li > .bib) {
+  grid-row: 1 / 3;
+}
+.lineup .name {
+  width: auto;
+  max-width: none;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.score,
+.bid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.score strong {
+  min-width: 1.5ch;
+  font: 700 clamp(1.75rem, 2.4vw, 3rem) / 1 var(--display);
+}
+.shot-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(1.25rem, 1.5vw, 2rem);
+  aspect-ratio: 1;
+  border: 2px solid #6d8577;
+  border-radius: 50%;
+  color: #b7c7bd;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.shot-mark.goal {
+  border-color: var(--yellow);
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.envelope {
+  width: clamp(4.5rem, 6vw, 7.5rem);
+}
+.wish {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  background: #3a5245;
+  font: 600 clamp(1.05rem, 1.3vw, 1.6rem) / 1.1 var(--display);
+  animation: pop 0.3s;
+}
+.wish strong {
+  font-size: 1.5em;
+}
+.wish.football,
+.wish.keeper {
+  background: var(--pitch);
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.wish.volleyball {
+  background: var(--floor);
+  box-shadow: inset 0 0 0 2px var(--blue);
+  color: var(--ink);
+}
+
+/* Bids that didn't get their card */
+.decided .missed {
+  background: none;
+  box-shadow: inset 0 0 0 2px #6d8577;
+  color: #b7c7bd;
+}
+
+.board .segments {
+  margin: 0;
+}
+.board .segments label {
+  grid-auto-flow: row;
+  padding: 0.3rem 1rem;
+  border-color: transparent;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.board .segments label + label {
+  border-left: 1px solid var(--line);
+}
+.board .segments label:has(:checked) {
+  background: var(--yellow);
+}
+.board .cards label:has(:checked) {
+  background: var(--pitch);
+  box-shadow: inset 0 0 0 2px #fff;
+  color: #fff;
+}
+.board .cards label.volleyball:has(:checked) {
+  background: var(--floor);
+  box-shadow: inset 0 0 0 2px var(--blue);
+  color: var(--ink);
+}
+.cards span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.powers small {
+  color: inherit;
+}
+.bid-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.coins {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.coins input {
+  width: 6rem;
+  min-height: 2.75rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+/* ---------- Penalty Shootout ---------- */
+
+.scene {
+  display: block;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+}
+.scene text {
+  font-family: var(--display);
+  font-weight: 700;
+  text-anchor: middle;
+}
+.zones {
+  fill: none;
+  stroke: #fff;
+  stroke-dasharray: 8 8;
+  stroke-opacity: 0.5;
+  stroke-width: 2;
+}
+.zone-points {
+  fill: #fff;
+  fill-opacity: 0.6;
+  font-size: 58px;
+}
+.frame {
+  fill: none;
+  stroke: #fff;
+  stroke-linejoin: round;
+  stroke-width: 12;
+}
+.limb {
+  fill: none;
+  stroke: #17211c;
+  stroke-linecap: round;
+  stroke-width: 19;
+}
+.arms {
+  stroke: var(--yellow);
+}
+.legs {
+  stroke: #e8eee9;
+}
+.glove {
+  fill: #fff;
+  stroke: #17211c;
+  stroke-width: 3;
+}
+.keeper {
+  transform-origin: 0 -95px;
+  animation: sway 0.85s ease-in-out infinite alternate;
+}
+.ball {
+  transform: translate(0, 122px);
+}
+.target {
+  fill: transparent;
+  cursor: none;
+}
+.crosshair {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+.ring {
+  fill: #ffd60a22;
+  stroke-dasharray: 6 7;
+  stroke-width: 3;
+}
+.shot .crosshair {
+  display: none;
+}
+.shot .keeper {
+  animation-play-state: paused;
+}
+.verdict {
+  fill: #fff;
+  font-size: 66px;
+  visibility: hidden;
+}
+.verdict.shown {
+  visibility: visible;
+}
+.verdict.goal {
+  fill: var(--yellow);
+}
+
+/* ---------- Surprise wheel ---------- */
+
+.wheel-overlay {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  background: #13201af2;
+}
+.wheel-frame {
+  position: relative;
+  width: min(56vh, 32rem, 80vw);
+}
+.wheel-frame::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -0.6rem;
+  left: 50%;
+  width: 2.5rem;
+  height: 2.5rem;
+  translate: -50% 0;
+  background: var(--red);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.wheel {
+  display: block;
+}
+.wheel text {
+  font: 700 14px var(--display);
+  text-anchor: middle;
+}
+.wheel-result {
+  min-height: 1em;
+  font: 700 clamp(2.5rem, 5vw, 5rem) / 1 var(--display);
+}
+
+/* ---------- Movement ---------- */
+
+::view-transition-group(*) {
+  animation-duration: 0.75s;
+  animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+/* Only the bibs glide. Everything else changes at once and stays clickable. */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+
+@keyframes hop {
+  50% {
+    translate: 0 -0.35rem;
+  }
+}
+@keyframes pop {
+  0% {
+    scale: 0;
+  }
+  60% {
+    scale: 1.3;
+  }
+}
+@keyframes sway {
+  from {
+    translate: -14px 0;
+  }
+  to {
+    translate: 14px 0;
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    rotate: -5deg;
+  }
+  40%,
+  80% {
+    rotate: 5deg;
+  }
+}
+@keyframes tear {
+  from {
+    clip-path: polygon(0 0, 12% 0, 26% 0, 40% 0, 56% 0, 72% 0, 86% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 36%, 12% 32%, 26% 37%, 40% 31%, 56% 36%, 72% 30%, 86% 35%, 100% 31%, 100% 100%, 0 100%);
+  }
+}
+@keyframes rise {
+  from {
+    translate: 0 45%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Narrow windows ---------- */
+
+@media (max-width: 78rem) {
+  .tickets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ticket {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 60rem) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .live {
+    height: auto;
+  }
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .packs,
+  .lineup {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .squad {
+    flex-wrap: wrap;
+    grid-column: auto;
+    justify-content: center;
+  }
+  .tickets {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    width: 100%;
+  }
+}

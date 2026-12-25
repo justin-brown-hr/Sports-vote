@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin · Sports Vote</title>
+    <link rel="icon" href="/ball.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/admin"><img src="/ball.svg" alt="" width="32" height="32" />Sports Vote</a>
+      <nav>
+        <a href="/admin" aria-current="page">Settings</a>
+        <a href="/screen">Big screen</a>
+        <a href="/history">History</a>
+        <button type="button" data-logout>Log out</button>
+      </nav>
+    </header>
+
+    <main class="setup" hidden>
+      <section class="card">
+        <h2>Next match day</h2>
+        <form id="settings">
+          <label class="row">
+            Name
+            <input name="title" maxlength="60" autocomplete="off" />
+          </label>
+          <label class="row">
+            Date
+            <input name="date" type="date" />
+            <small>Leave it empty to use the day you start.</small>
+          </label>
+          <fieldset class="row">
+            <legend>Game</legend>
+            <div id="games" class="choices"></div>
+          </fieldset>
+          <label class="row">
+            Time for each move
+            <select name="turnSeconds" data-number>
+              <option value="0">No limit</option>
+              <option value="15">15 seconds</option>
+              <option value="30">30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="120">2 minutes</option>
+            </select>
+            <small>When time runs out, the app moves for the group.</small>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="switchCards" />
+            <span>
+              Use switch cards
+              <small>A group that had the same sport twice in a row may switch to the other one.</small>
+            </span>
+          </label>
+          <label class="check" data-game="packs">
+            <input type="checkbox" name="allowSwaps" />
+            <span>Groups may swap cards <small>Mystery Packs</small></span>
+          </label>
+          <label class="row" data-game="shootout">
+            Shots for each group
+            <select name="shots" data-number>
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select>
+            <small>Penalty Shootout</small>
+          </label>
+          <label class="row" data-game="deadline">
+            Coins for each group per month
+            <input type="number" name="coinsPerMonth" min="10" max="1000" data-number />
+            <small>Transfer Deadline Day</small>
+          </label>
+        </form>
+        <div class="start">
+          <p id="ready" class="hint"></p>
+          <button type="button" id="start" class="button main">Start the game</button>
+        </div>
+      </section>
+
+      <div class="column">
+        <section class="card">
+          <h2>Right now</h2>
+          <p id="now"></p>
+          <div class="buttons">
+            <a class="button" href="/screen">Watch on the big screen</a>
+            <button type="button" id="stop" class="button danger">Stop the game</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Groups and logins</h2>
+          <div class="table-scroll">
+            <table class="groups">
+              <thead>
+                <tr>
+                  <th>Bib</th>
+                  <th>Name</th>
+                  <th>Login ID</th>
+                  <th>Password</th>
+                </tr>
+              </thead>
+              <tbody id="groups"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Your password</h2>
+          <form id="own-password" class="inline-form">
+            <label class="row">
+              Current password
+              <input name="current" type="password" autocomplete="current-password" required />
+            </label>
+            <label class="row">
+              New password
+              <input name="password" type="password" minlength="8" autocomplete="new-password" required />
+            </label>
+            <button class="button">Change password</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

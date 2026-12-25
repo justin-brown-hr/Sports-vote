@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin account · Sports Vote</title>
+    <link rel="icon" href="/ball.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/setup.js"></script>
+  </head>
+  <body class="entrance">
+    <main class="entry">
+      <header>
+        <img src="/ball.svg" alt="" width="64" height="64" />
+        <h1>Admin account</h1>
+        <p>Create it here for the team lead, or set a new password if the old one is lost.</p>
+      </header>
+      <form>
+        <label class="row">
+          Setup code
+          <input name="code" autocomplete="off" spellcheck="false" required />
+          <small>The SETUP_CODE from the settings of your Vercel project.</small>
+        </label>
+        <label class="row">
+          Login ID
+          <input name="loginId" value="admin" autocomplete="username" spellcheck="false" required />
+        </label>
+        <label class="row">
+          Password
+          <input name="password" type="password" minlength="8" autocomplete="new-password" required />
+          <small>At least 8 characters.</small>
+        </label>
+        <label class="row">
+          Password again
+          <input name="again" type="password" autocomplete="new-password" required />
+        </label>
+        <p class="form-error" role="alert"></p>
+        <button class="button main">Save admin account</button>
+      </form>
+    </main>
+  </body>
+</html>

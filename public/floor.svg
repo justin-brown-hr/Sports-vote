@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <defs>
+    <pattern id="planks" width="400" height="80" patternUnits="userSpaceOnUse">
+      <rect width="400" height="80" fill="#dcaa66" />
+      <path fill="#d5a05a" d="M0 0h240v20H0zM120 20h280v20H120zM0 40h90v20H0zM320 40h80v20h-80zM60 60h200v20H60z" />
+      <path fill="#e2b374" d="M0 20h120v20H0zM260 60h140v20H260z" />
+      <path fill="none" stroke="#b17d3d" stroke-opacity=".45" d="M0 .5h400M0 20.500h400M0 40.500h400M0 60.500h400M240 0v20M120 20v20M90 40v20M320 40v20M60 60v20M260 60v20" />
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#planks)" />
+  <!-- Lines of the other sports in the hall -->
+  <g fill="none" stroke-width="3" stroke-opacity=".4">
+    <path stroke="#c0392b" d="M0 14h786v472H0M786 120h-150a130 130 0 0 0 0 260h150" />
+    <path stroke="#2f7d46" d="M0 120h560v260H0M430 120v260M0 250h430" />
+  </g>
+  <!-- Volleyball: the net is on the left edge -->
+  <path fill="none" stroke="#1d5fa8" stroke-width="6" d="M0 48h690v404H0M230 48v404" />
+</svg>

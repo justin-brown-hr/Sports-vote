@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sports Vote</title>
+    <link rel="icon" href="/ball.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/login.js"></script>
+  </head>
+  <body class="entrance">
+    <main class="entry">
+      <header>
+        <img src="/ball.svg" alt="" width="64" height="64" />
+        <h1>Sports Vote</h1>
+        <p>Pitch or sports hall? Log in to play for your group.</p>
+      </header>
+      <form>
+        <label class="row">
+          Login ID
+          <input name="loginId" autocomplete="username" spellcheck="false" required autofocus />
+        </label>
+        <label class="row">
+          Password
+          <input name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <p class="form-error" role="alert"></p>
+        <button class="button main">Log in</button>
+      </form>
+      <p class="watch">
+        Just watching? Open the <a href="/screen">big screen</a> or the <a href="/history">history</a>.
+      </p>
+    </main>
+  </body>
+</html>

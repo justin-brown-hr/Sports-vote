@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Replay · Sports Vote</title>
+    <link rel="icon" href="/ball.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/replay.js"></script>
+  </head>
+  <body class="live">
+    <header class="topbar">
+      <a class="brand" href="/"><img src="/ball.svg" alt="" width="32" height="32" />Sports Vote</a>
+      <p class="match-title"></p>
+      <nav>
+        <a href="/history">Back to the history</a>
+      </nav>
+    </header>
+    <section class="panel">
+      <p><strong>Replay</strong> <span id="progress" role="status"></span></p>
+      <div id="controls" class="buttons" hidden>
+        <button type="button" id="pause" class="button main">Pause</button>
+        <button type="button" id="again" class="button">Start again</button>
+        <button type="button" id="result" class="button">Show the result</button>
+      </div>
+    </section>
+    <main id="stage" class="stage"></main>
+  </body>
+</html>

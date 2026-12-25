@@ -1,0 +1,14 @@
+{
+  "name": "sports-vote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A game that decides which groups play football and which play volleyball",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node scripts/start.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}

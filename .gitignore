@@ -1,0 +1,5 @@
+node_modules/
+.vercel
+.env*
+# Logins and results. Never commit this folder.
+data/
