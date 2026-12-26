@@ -24,6 +24,7 @@ export function openFolder(folder) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(`${file}.new`, text, { mode: 0o600 });
       renameSync(`${file}.new`, file);
+      return true;
     },
 
     async remove(name) {

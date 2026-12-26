@@ -14,7 +14,7 @@ import { groupIds, seededRandom, sixCards } from './support.js';
 const folder = mkdtempSync(path.join(tmpdir(), 'sports-vote-'));
 after(() => rmSync(folder, { recursive: true }));
 
-const coach = { loginId: 'coach', password: 'correct horse' };
+const gabriel = { loginId: 'Gabriel', password: 'gabriel' };
 
 /** What openStore needs. Every app that starts with the same storage sees the same data. */
 const storages = {
@@ -58,7 +58,7 @@ function startApp(storage) {
 async function startWithAdmin(storage) {
   const app = startApp(storage);
   const admin = app.browser();
-  assert.equal((await admin.post('setup', coach)).status, 200);
+  assert.equal((await admin.post('login', gabriel)).status, 200);
   return { ...app, admin };
 }
 
@@ -74,50 +74,15 @@ async function logInLead({ admin, browser }, group) {
 for (const [place, prepare] of Object.entries(storages)) {
   const testApp = (name, run) => test(`${name} (${place})`, () => run(prepare()));
 
-  testApp('the first person creates the admin account, and nobody else can', async (storage) => {
+  testApp('a new app has one admin, who can log in right away', async (storage) => {
     const { browser } = startApp(storage);
     const admin = browser();
-    assert.equal((await admin.state()).isNew, true);
-    assert.equal((await admin.post('setup', coach)).status, 200);
-    const { account, isNew } = await admin.state();
-    assert.deepEqual([account, isNew], ['admin', false]);
-
-    const late = await browser().post('setup', { loginId: 'thief', password: 'let me in please' });
-    assert.equal(late.status, 403);
-    assert.match(late.error, /already an admin account/);
+    assert.equal((await admin.state()).account, null);
+    assert.equal((await browser().post('login', { ...gabriel, password: 'Gabriel' })).status, 401);
+    assert.equal((await admin.post('login', gabriel)).status, 200);
     assert.equal((await admin.state()).account, 'admin');
-  });
-
-  testApp('of two people who create the admin account at once, one gets it', async (storage) => {
-    const { browser } = startApp(storage);
-    const people = [coach, { loginId: 'trainer', password: 'battery staple' }];
-    const answers = await Promise.all(people.map((person) => browser().post('setup', person)));
-    assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 403]);
-    for (const [index, { status }] of answers.entries()) {
-      const login = await browser().post('login', people[index]);
-      assert.equal(login.status, status === 200 ? 200 : 401);
-    }
-  });
-
-  testApp('without its lock file, the admin account can be replaced once', async (storage) => {
-    const { admin } = await startWithAdmin(storage);
-    await storage.files.remove('admin-lock.json');
-    const { browser } = startApp(storage);
-    const next = { loginId: 'trainer', password: 'battery staple' };
-
-    // A mistake must not use up the chance.
-    const mistakes = [{ ...next, password: 'short' }, { ...next, loginId: 'group1' }];
-    for (const mistake of mistakes) {
-      assert.equal((await browser().post('setup', mistake)).status, 400);
-    }
-    const trainer = browser();
-    assert.equal((await trainer.post('setup', next)).status, 200);
-    assert.equal((await trainer.state()).account, 'admin');
-    assert.equal((await browser().post('setup', coach)).status, 403);
-
-    assert.equal((await browser({ cookie: admin.cookie }).state()).account, null);
-    assert.equal((await browser().post('login', coach)).status, 401);
-    assert.equal((await browser().post('login', next)).status, 200);
+    const setup = await browser().post('setup', { loginId: 'thief', password: 'let me in please' });
+    assert.equal(setup.status, 404, 'nobody can create another admin');
   });
 
   testApp('a lead logs in with the login ID and password the admin chose', async (storage) => {
@@ -146,25 +111,25 @@ for (const [place, prepare] of Object.entries(storages)) {
 
   testApp('password guessing is stopped after five tries from one address', async (storage) => {
     const { browser } = await startWithAdmin(storage);
-    const guess = (password) => browser().post('login', { ...coach, password });
+    const guess = (password) => browser().post('login', { ...gabriel, password });
     const answers = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(guess));
     assert.ok(answers.every(({ status }) => status === 401));
-    assert.match((await guess(coach.password)).error, /Too many tries/);
+    assert.match((await guess(gabriel.password)).error, /Too many tries/);
     const elsewhere = browser({ address: '203.0.113.6' });
-    assert.equal((await elsewhere.post('login', coach)).status, 200);
+    assert.equal((await elsewhere.post('login', gabriel)).status, 200);
   });
 
   testApp('on an HTTPS page, the login cookie is only sent over HTTPS', async (storage) => {
     const { browser } = await startWithAdmin(storage);
-    const secure = await browser().post('login', coach, { Origin: 'https://sports.example' });
+    const secure = await browser().post('login', gabriel, { Origin: 'https://sports.example' });
     assert.match(secure.newCookie, /; Secure;/);
-    const plain = await browser().post('login', coach, { Origin: 'http://localhost:3000' });
+    const plain = await browser().post('login', gabriel, { Origin: 'http://localhost:3000' });
     assert.doesNotMatch(plain.newCookie, /Secure/);
   });
 
   testApp('two accounts cannot share a login ID', async (storage) => {
     const { admin } = await startWithAdmin(storage);
-    for (const loginId of ['group1', 'GROUP1', 'coach']) {
+    for (const loginId of ['group1', 'GROUP1', 'gabriel']) {
       const answer = await admin.post('changeGroup', { group: 'g2', loginId });
       assert.match(answer.error, /already in use/);
     }
@@ -288,16 +253,16 @@ for (const [place, prepare] of Object.entries(storages)) {
   testApp('the admin needs the current password to change it', async (storage) => {
     const { admin, browser } = await startWithAdmin(storage);
     const otherPc = browser();
-    await otherPc.post('login', coach);
+    await otherPc.post('login', gabriel);
     assert.equal((await otherPc.state()).account, 'admin');
 
     const password = 'battery staple';
     const wrong = await admin.post('changeAdminPassword', { current: 'nope', password });
     assert.match(wrong.error, /current password/);
-    await admin.post('changeAdminPassword', { current: coach.password, password });
+    await admin.post('changeAdminPassword', { current: gabriel.password, password });
     assert.equal((await admin.state()).account, 'admin');
     assert.equal((await otherPc.state()).account, null);
-    assert.equal((await otherPc.post('login', { ...coach, password })).status, 200);
+    assert.equal((await otherPc.post('login', { ...gabriel, password })).status, 200);
   });
 
   testApp('the admin can change settings and groups during a game', async (storage) => {

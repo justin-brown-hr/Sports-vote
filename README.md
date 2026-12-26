@@ -12,20 +12,17 @@ The big screen and the history need no login. Anyone who knows the address can o
 
 ## Put it online with Vercel
 
-The app only needs Vercel. It keeps its data as JSON files in a Blob store, which is Vercel's own file storage. The free plan is enough.
+The app only needs Vercel. There is no storage to create and nothing to set up.
 
 Only the owner of the GitHub repository can do this, because Vercel doesn't let collaborators import a personal repository.
 
 1. Log in at [vercel.com/new](https://vercel.com/new) with the GitHub account that owns the repository, import it and click **Deploy**. If it isn't in the list, click **Adjust GitHub App Permissions** and add it.
-2. In the new project, open **Storage**, click **Create Storage** and choose **Blob**. Set the access to **Private**, because the app doesn't work with a public store.
-3. Open **Deployments**, click **…** next to the newest one and choose **Redeploy**, so that the app gets the store.
-4. Open the address under **Settings → Domains** right away. The first person who opens the app creates the admin account. Then set a password for each group lead under **Groups and logins**.
+2. Open the address under **Settings → Domains** and log in as the admin, with the login ID `Gabriel` and the password you were given.
+3. Set a password for each group lead under **Groups and logins**.
 
-From then on, every push to GitHub updates the app. The data stays.
+From then on, every push to GitHub updates the app.
 
-If a page says that the app has no storage yet, repeat steps 2 and 3.
-
-The free plan allows 10,000 reads and 2,000 saves in the Blob store each month. Two match days a week need less than a third of that. Looking through the store on Vercel counts too, and if the limit is reached, Vercel locks the store for 30 days.
+**The data is not kept for certain.** It is in Vercel's Runtime Cache, which survives a new deployment but may drop data that nobody used for a while. The app then starts again from zero: the history is empty, the group leads need new passwords, and the admin has the first password again.
 
 ## Try it on a PC
 
@@ -35,7 +32,7 @@ You need [Node.js](https://nodejs.org) 24. There is nothing else to install.
 npm start
 ```
 
-Then open http://localhost:3000 and create the admin account. This copy has its own data in the `data` folder, separate from the one online. Only this PC can open it. To let other PCs in your network try it, start it with `HOST=0.0.0.0 npm start`.
+Then open http://localhost:3000 and log in as the admin. This copy has its own data in the `data` folder, separate from the one online. Only this PC can open it. To let other PCs in your network try it, start it with `HOST=0.0.0.0 npm start`.
 
 ## A match day
 
@@ -54,17 +51,19 @@ Then open http://localhost:3000 and create the admin account. This copy has its 
 
 ## If the admin password is lost
 
-1. Delete the file `admin-lock.json`. Online, it is in the Blob store under **Storage** on Vercel. On a PC, it is in the `data` folder.
-2. Open `/setup` and create a new admin account. All other data stays.
+The app has to start again from zero, which also deletes the history and the logins of the groups. After that, the first admin password works again.
+
+- **Online:** change the name `sports-vote-1` in `api/index.js` to `sports-vote-2` and push it to GitHub.
+- **On a PC:** stop the app, delete the `data` folder and start it again.
 
 ## Code
 
 - `src/rules.js` has the six cards and how they are dealt, `src/games/` the rules of each game, and `src/match.js` a match day from start to finish.
 - `src/app.js` is the API. It checks every move, so the pages can't be used to cheat. On Vercel, `api/index.js` runs it. On a PC, `scripts/start.js` does.
-- `src/store.js` keeps the data. Its files are in Vercel Blob (`src/blob-files.js`) or in a folder on a PC (`src/disk-files.js`).
+- `src/store.js` keeps the data. Its files are in Vercel's Runtime Cache (`src/cache-files.js`) or in a folder on a PC (`src/disk-files.js`).
 - `public/` has the pages. `stage.js` draws a match day, and each game has a file of its own.
 
-Nothing runs between requests. The pages ask for news about once a second during a game, and the moves of late groups are made when the next page asks. Vercel can run several servers at the same time. They tell each other the news through Vercel's Runtime Cache, so they rarely have to read the files.
+Nothing runs between requests. The pages ask for news about once a second during a game, and the moves of late groups are made when the next page asks. Vercel can run several servers at the same time. They share the data through the Runtime Cache, and a server that still knows the data puts it back if the cache has dropped it.
 
 To add a game, write its rules in `src/games/` and its page in `public/`, then add it to `src/games/index.js` and to `gameViews` in `public/stage.js`. The tests in `test/games.test.js` check every game against the shared rules. They need a random move for the new game.
 

@@ -69,12 +69,6 @@ export function createTryLimit() {
   };
 }
 
-/** Creates the admin account, or gives it a new login if the password was lost. */
-export function setAdmin(db, loginId, passwordHash) {
-  db.admin = { loginId: checkLoginId(db, 'admin', loginId), passwordHash };
-  closeSessionsOf(db, 'admin');
-}
-
 /** Logs the admin out everywhere, except in the browser that changed the password. */
 export function setAdminPassword(db, passwordHash, token) {
   db.admin.passwordHash = passwordHash;

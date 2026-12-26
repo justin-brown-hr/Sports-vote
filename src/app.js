@@ -12,7 +12,6 @@ import {
   openSession,
   passwordMatches,
   sessionAccount,
-  setAdmin,
   setAdminPassword,
   setGroupPassword,
 } from './accounts.js';
@@ -46,23 +45,6 @@ export function createApp({ store, random = secureRandom }) {
 
   // Actions return nothing, or a response if there is something to say.
   const openActions = {
-    /** Creates the admin account. If there is one, its lock file has to be deleted first. */
-    async setup(context) {
-      const { address, body } = context;
-      tries.count(address);
-      const { admin } = await store.read();
-      if (admin.passwordHash && (await store.isLocked())) throw adminExists();
-      const hash = await hashPassword(body.password);
-      // On a copy first, so that a mistake in the login ID doesn't close the lock again.
-      setAdmin(structuredClone(await store.read()), body.loginId, hash);
-      await store.lock();
-      await store.update((db) => {
-        // Of two people who do this at the same time, only the first one gets the account.
-        if (db.admin.passwordHash !== admin.passwordHash) throw adminExists();
-        setAdmin(db, body.loginId, hash);
-      });
-      return logIn(context, 'admin');
-    },
     async login(context) {
       const { address, body } = context;
       tries.count(address);
@@ -167,7 +149,6 @@ export function createApp({ store, random = secureRandom }) {
     const switchTo = openSwitchCards(data)[account];
     return {
       account, // 'admin', a group id, or null for spectators
-      isNew: !data.admin.passwordHash,
       groups: data.groups.map(({ id, name, color, loginId, passwordHash }) => ({
         id,
         name,
@@ -218,12 +199,6 @@ export function createApp({ store, random = secureRandom }) {
     }
   };
 }
-
-const adminExists = () =>
-  new HttpError(
-    403,
-    'There is already an admin account. If its password is lost, delete admin-lock.json first.',
-  );
 
 async function readBody(request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) {

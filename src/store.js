@@ -2,26 +2,25 @@
 //
 //   sports-vote.json  logins, settings, the running game and the history
 //   replays/….json    one replay for each match day
-//   admin-lock.json   while it exists, nobody can create a new admin account
 //
-// On Vercel they are in Vercel Blob (src/blob-files.js), on a PC in a folder (src/disk-files.js).
-// Both have these functions:
+// On Vercel they are in the Runtime Cache (src/cache-files.js), on a PC in a folder
+// (src/disk-files.js). Both have these functions:
 //
 //   read(name)              returns { text, tag }, or null if there is no such file. The tag is
 //                           different after every change.
 //   write(name, text, tag)  saves a file. If there is a tag, the file must still have it, or this
-//                           throws an error. Null means that there must be no such file yet.
+//                           returns false. Null means that there was no such file yet. Returns true
+//                           if the file was saved.
 //   remove(name)
 
 import { setTimeout as wait } from 'node:timers/promises';
 import { firstSettings, newDay } from './match.js';
 
 const DATA = 'sports-vote.json';
-const LOCK = 'admin-lock.json';
 const replayFile = (id) => `replays/${id}.json`;
 
-// Vercel's free plan allows 10,000 file reads a month, but a million looks into the cache that all
-// servers share. So servers tell each other the news there, and rarely open the file.
+// Vercel counts reads by size. So servers tell each other in a tiny entry of the shared cache when
+// something has changed, and rarely open the file.
 const LOOK_PAUSE = 700; // milliseconds between two looks into the cache
 const CACHE_SECONDS = 3600;
 const openPauses = {
@@ -33,13 +32,20 @@ const openPauses = {
 
 const ONLINE_TIME = 75_000; // Quiet pages only ask for news once a minute.
 const ONLINE_PAUSE = 20_000; // how old the news about who is online may get
-const LOCK_TIME = 15_000; // how long a server remembers that it has seen the lock
 
 const bibColors = ['#e5383b', '#2563eb', '#facc15', '#7c3aed', '#1f2937', '#f8fafc'];
 
+/** The admin can log in with this right away, and change the password in the admin panel. */
+const firstAdmin = {
+  loginId: 'Gabriel',
+  passwordHash:
+    '317d45ec577e1eabd25a16dae9d1b034:' +
+    '599660bc92e35ab7dacca4cc2652737365881a91551314b7822eacf660e48090',
+};
+
 const firstData = () => ({
-  savedAt: Date.now(), // also tells which of two copies is newer
-  admin: { loginId: 'admin', passwordHash: null },
+  savedAt: 0, // tells which of two copies is newer. Data that was never saved is the oldest.
+  admin: { ...firstAdmin },
   groups: bibColors.map((color, index) => ({
     id: `g${index + 1}`,
     name: `Group ${index + 1}`,
@@ -56,7 +62,8 @@ const firstData = () => ({
 /** An older version of the app may have saved the data without the newest settings. */
 function complete(data) {
   const settings = { ...firstSettings, ...data.next.settings };
-  return { savedAt: 0, ...data, next: { ...data.next, settings } };
+  const admin = data.admin.passwordHash ? data.admin : { ...firstAdmin };
+  return { savedAt: 0, ...data, admin, next: { ...data.next, settings } };
 }
 
 /** A game without a time limit can stand still for days. After half an hour, it's quiet too. */
@@ -81,7 +88,6 @@ export function openStore({ files, cache: sharedCache = noCache }) {
   let looking = null;
   let problem = new Error('The data has not been read yet.'); // or why the last look failed
   let queue = Promise.resolve();
-  let lockSeenAt = 0;
   const lastSeen = {}; // account -> when it last had a page open
   const replays = new Map();
 
@@ -90,20 +96,21 @@ export function openStore({ files, cache: sharedCache = noCache }) {
     if (!known || data.savedAt > known.savedAt) known = data;
   }
 
+  /** Returns what the file has, which can be less than this server knows. */
   async function openFile() {
     openedAt = Date.now();
     checkedAt = openedAt;
     const file = await files.read(DATA);
-    // Without a file the app is new, or somebody deleted the file to start again.
+    // Without a file, the app is new or Vercel has dropped the file.
     const data = file ? complete(JSON.parse(file.text)) : firstData();
     take(data);
-    return { data, tag: file ? file.tag : null, text: file?.text };
+    return { savedAt: data.savedAt, tag: file ? file.tag : null };
   }
 
-  async function share() {
-    const data = known;
-    await cache.set('data', data);
-    await shareNews(data);
+  /** Opens the file, and puts the data back if the file is gone or older. */
+  async function checkFile() {
+    const { savedAt, tag } = await openFile();
+    if (savedAt < known.savedAt) await files.write(DATA, JSON.stringify(known), tag);
   }
 
   const shareNews = ({ savedAt } = known) =>
@@ -128,57 +135,49 @@ export function openStore({ files, cache: sharedCache = noCache }) {
       for (const id in news.lastSeen) {
         lastSeen[id] = Math.max(news.lastSeen[id], lastSeen[id] ?? 0);
       }
-      if (!known || known.savedAt < news.savedAt) {
-        const copy = await cache.get('data');
-        if (copy) take(complete(copy));
-      }
     }
 
     if (mustOpenFile(news)) {
-      await openFile();
-      await share();
+      await checkFile();
+      await shareNews();
     } else if (known && news) {
       const isNewHere = (id) => lastSeen[id] - (news.lastSeen[id] ?? 0) > ONLINE_PAUSE;
-      if (news.savedAt < known.savedAt) await share();
-      else if (Object.keys(lastSeen).some(isNewHere)) await shareNews();
+      if (news.savedAt < known.savedAt) {
+        await checkFile();
+        await shareNews();
+      } else if (Object.keys(lastSeen).some(isNewHere)) {
+        await shareNews();
+      }
     }
   }
 
   function mustOpenFile(news) {
-    // If there is no copy of the newest data, or if the last try failed, it's urgent.
-    if (!known || known.savedAt < news?.savedAt) {
-      return Date.now() - openedAt >= openPauses.game.withoutCache;
-    }
+    if (known?.savedAt < news?.savedAt) return true;
+    // If the last try failed, it needs a pause.
+    if (!known) return Date.now() - openedAt >= openPauses.game.withoutCache;
     const pauses = isBusy(known) ? openPauses.game : openPauses.quiet;
     return Date.now() - checkedAt >= (news ? pauses.withCache : pauses.withoutCache);
   }
 
   async function save(change) {
-    let file = await openFile();
-    for (let tries = 1; ; tries++) {
-      const next = structuredClone(file.data);
+    for (let tries = 1; tries <= 20; tries++) {
+      const { tag } = await openFile();
+      const before = known;
+      const next = structuredClone(before);
       const result = change(next);
-      if (JSON.stringify(next) === JSON.stringify(file.data)) return result;
+      if (JSON.stringify(next) === JSON.stringify(before)) return result;
 
-      next.savedAt = Math.max(Date.now(), file.data.savedAt + 1);
-      const text = JSON.stringify(next);
-      try {
-        // The replay goes first, so that every match day in the history has one.
-        if (result?.frames) await files.write(replayFile(result.id), JSON.stringify(result));
-        await files.write(DATA, text, file.tag);
-      } catch (error) {
-        await wait(Math.random() * 20 * tries);
-        const { tag } = file;
-        file = await openFile();
-        // If nobody else has changed the file, another try would fail as well.
-        if (file.tag === tag || tries === 20) throw error;
-        // If the text is ours, the file was saved, and only the answer got lost.
-        if (file.text !== text) continue;
+      next.savedAt = Math.max(Date.now(), before.savedAt + 1);
+      // The replay goes first, so that every match day in the history has one.
+      if (result?.frames) await files.write(replayFile(result.id), JSON.stringify(result));
+      if (await files.write(DATA, JSON.stringify(next), tag)) {
+        take(next);
+        await shareNews();
+        return result;
       }
-      take(next);
-      await share();
-      return result;
+      await wait(Math.random() * 20 * tries); // Another server was faster.
     }
+    throw new Error('Other servers were faster 20 times.');
   }
 
   return {
@@ -218,19 +217,6 @@ export function openStore({ files, cache: sharedCache = noCache }) {
     async removeReplay(id) {
       await files.remove(replayFile(id));
       replays.delete(id);
-    },
-
-    async isLocked() {
-      if (Date.now() - lockSeenAt < LOCK_TIME) return true;
-      const isLocked = Boolean(await files.read(LOCK));
-      if (isLocked) lockSeenAt = Date.now();
-      return isLocked;
-    },
-
-    async lock() {
-      const note = 'Only delete this file if the admin password is lost. Then open /setup.';
-      await files.write(LOCK, JSON.stringify({ note }));
-      lockSeenAt = Date.now();
     },
 
     /** Remembers that this account has a page open. The next look tells the other servers. */
