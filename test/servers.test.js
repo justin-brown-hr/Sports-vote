@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { openFolder } from '../src/disk-files.js';
 import { createLocalServer } from '../src/local-server.js';
-import { fakeVercel } from './fake-vercel.js';
+import { fakeCache } from './fake-vercel.js';
 
 async function listen(t, server) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -32,7 +32,7 @@ const getStatus = (port, path) =>
 
 test('the local server shows the pages under short addresses, with security headers', async (t) => {
   const port = await listen(t, createLocalServer(() => Response.json({})));
-  for (const page of ['', 'admin', 'play', 'screen', 'history', 'replay', 'setup']) {
+  for (const page of ['', 'admin', 'play', 'screen', 'history', 'replay']) {
     const response = await fetch(`http://127.0.0.1:${port}/${page}`);
     assert.equal(response.status, 200, page);
     assert.match(await response.text(), /<!doctype html>/);
@@ -82,35 +82,23 @@ test('a folder on a PC takes two saves of the same file at the same moment', asy
   rmSync(folder, { recursive: true });
 });
 
-test('the Vercel function says so when it has no storage', async () => {
-  const { default: api } = await import('../api/index.js?without-storage');
-  const response = await api.fetch(new Request('https://sports.example/api/state'));
-  assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /no storage yet/);
-});
-
-test('the Vercel function works with the address before and after the rewrite', async () => {
-  const { blob, cache } = fakeVercel();
-  // On Vercel, every request brings the shared cache and a token for the connected Blob store.
-  const payload = JSON.stringify({ exp: Date.now() / 1000 + 3600 });
-  blob.token = `header.${Buffer.from(payload).toString('base64url')}.signature`;
-  const context = { cache, headers: { 'x-vercel-oidc-token': blob.token } };
+test('the Vercel function works without any setup, before and after the rewrite', async () => {
+  const context = { cache: fakeCache(), headers: {} }; // Every request brings the shared cache.
   globalThis[Symbol.for('@vercel/request-context')] = { get: () => context };
-  process.env.BLOB_STORE_ID = `store_${blob.id}`;
-  const { default: api } = await import('../api/index.js?with-storage');
+  const { default: api } = await import('../api/index.js');
 
-  const setup = await api.fetch(
-    new Request('https://sports.example/api?path=setup', {
+  const login = await api.fetch(
+    new Request('https://sports.example/api?path=login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginId: 'coach', password: 'correct horse' }),
+      body: JSON.stringify({ loginId: 'Gabriel', password: 'gabriel' }),
     }),
   );
-  assert.equal(setup.status, 200);
-  const cookie = setup.headers.getSetCookie()[0].split(';')[0];
+  assert.equal(login.status, 200);
+  const cookie = login.headers.getSetCookie()[0].split(';')[0];
   for (const place of ['api/state', 'api?path=state', 'api/state?path=state']) {
     const request = new Request(`https://sports.example/${place}`, { headers: { cookie } });
     assert.equal((await (await api.fetch(request)).json()).account, 'admin', place);
   }
-  assert.deepEqual([...blob.files.keys()].sort(), ['admin-lock.json', 'sports-vote.json']);
+  assert.ok(context.cache.entries.size > 0);
 });

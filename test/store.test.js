@@ -1,10 +1,8 @@
-// The data as several servers on Vercel share it, and how often they read and save files. Vercel's
-// free plan allows 10,000 reads and 2,000 saves a month.
+// The data as several servers on Vercel share it, and how often they read and save files.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { hashPassword } from '../src/accounts.js';
 import { createApp } from '../src/app.js';
 import { play, startMatch } from '../src/match.js';
 import { RuleError, secureRandom } from '../src/rules.js';
@@ -77,31 +75,15 @@ test('if two servers end a game at the same time, the replay shows the result th
   assert.deepEqual(replay.frames.at(-1).tickets, history[0].cards);
 });
 
-test('of two people who create the admin account through different servers, one gets it', async () => {
-  const vercel = fakeVercel();
-  const setUp = (loginId) =>
-    createApp({ store: openStore(vercel) })(
-      new Request('https://sports.example/api/setup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginId, password: 'correct horse' }),
-      }),
-    );
-  const answers = await Promise.all([setUp('coach'), setUp('trainer')]);
-  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 403]);
-  const winner = answers[0].status === 200 ? 'coach' : 'trainer';
-  assert.equal((await openStore(vercel).read()).admin.loginId, winner);
-});
-
 test('a login through one server counts on the others at once', async () => {
   const vercel = fakeVercel();
   const [here, there] = [1, 2].map(() => createApp({ store: openStore(vercel) }));
   await there(new Request('https://sports.example/api/state')); // so it looks again later
   const login = await here(
-    new Request('https://sports.example/api/setup', {
+    new Request('https://sports.example/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginId: 'coach', password: 'correct horse' }),
+      body: JSON.stringify({ loginId: 'Gabriel', password: 'gabriel' }),
     }),
   );
   const headers = { cookie: login.headers.getSetCookie()[0].split(';')[0] };
@@ -126,30 +108,25 @@ test('a refused change saves nothing', async () => {
   });
   await assert.rejects(refused, RuleError);
   await store.update(() => {});
-  assert.deepEqual(vercel.blob.saves, []);
+  assert.deepEqual(vercel.cache.saves, []);
   assert.equal(await firstName(store), 'Group 1');
 });
 
-test('if the answer to a save gets lost, the change is not made twice', async () => {
-  const vercel = fakeVercel();
-  const store = openStore(vercel);
-  await store.update((db) => void db.history.push('Tuesday'));
-  vercel.blob.answerGetsLost = true;
-  await store.update((db) => void db.history.push('Friday'));
-  assert.deepEqual((await openStore(vercel).read()).history, ['Tuesday', 'Friday']);
-});
-
-test('other servers see a change within a second, without opening the file', async (t) => {
+test('other servers see a change within a second, and open the file only once', async (t) => {
   const pass = stopClock(t);
   const vercel = fakeVercel();
   const [here, there] = [openStore(vercel), openStore(vercel)];
   await there.read();
   await here.update(rename('Tigers'));
-  const reads = vercel.blob.reads.length;
+  const reads = vercel.cache.reads.length;
   pass(700);
   assert.equal(await firstName(there), 'Tigers');
+  for (let i = 0; i < 3; i++) {
+    pass(700);
+    await there.read();
+  }
+  assert.equal(vercel.cache.reads.length, reads + 1);
   assert.equal(await firstName(openStore(vercel)), 'Tigers', 'and so does a new server');
-  assert.equal(vercel.blob.reads.length, reads);
 });
 
 test('if a server stops before it tells the others, they still find its change', async (t) => {
@@ -167,11 +144,12 @@ test('a server never goes back to older data', async (t) => {
   const vercel = fakeVercel();
   const [here, there] = [openStore(vercel), openStore(vercel)];
   await there.update(rename('Tigers'));
-  const old = { data: await vercel.cache.get('data'), news: await vercel.cache.get('news') };
+  const keys = ['file:sports-vote.json', 'news'];
+  const old = await Promise.all(keys.map((key) => vercel.cache.get(key)));
   pass(5000);
   await here.update(rename('Lions'));
-  // A slow server shares its older copy last.
-  for (const key of ['data', 'news']) await vercel.cache.set(key, old[key], { ttl: 600 });
+  // The save of a slow server arrives last.
+  for (const [i, key] of keys.entries()) await vercel.cache.set(key, old[i], { ttl: 600 });
   pass(700);
   assert.equal(await firstName(here), 'Lions');
   pass(700);
@@ -212,27 +190,27 @@ test('pages that ask at the same time cause one file read', async () => {
   const store = openStore(vercel);
   await Promise.all(Array.from({ length: 20 }, () => store.read()));
   await store.read();
-  assert.deepEqual(vercel.blob.reads, [DATA]);
+  assert.deepEqual(vercel.cache.reads, [DATA]);
 });
 
-/** Asks both servers once a second, and returns how many files they read. */
-async function countReads({ blob }, servers, pass, minutes) {
-  const before = blob.reads.length;
+/** Asks the servers once a second, and returns how many files they read. */
+async function countReads({ cache }, servers, pass, minutes) {
+  const before = cache.reads.length;
   for (let second = 0; second < minutes * 60; second++) {
     pass(1000);
     await servers[second % servers.length].read();
   }
-  return blob.reads.length - before;
+  return cache.reads.length - before;
 }
 
-test('pages that are always open stay far below the monthly limit', async (t) => {
+test('pages that are always open rarely open the file', async (t) => {
   const pass = stopClock(t);
   const vercel = fakeVercel();
-  vercel.cache = instantCache();
+  vercel.cache.pause = async () => {}; // to look a few thousand times
   const servers = [openStore(vercel), openStore(vercel)];
   await servers[0].update(rename('Tigers'));
   const perHour = await countReads(vercel, servers, pass, 60);
-  assert.ok(perHour <= 7, `${perHour} reads in an hour`); // 5,000 a month
+  assert.ok(perHour <= 7, `${perHour} reads in an hour`);
 
   await servers[0].update((db) => void startMatch(db, secureRandom));
   const perGame = await countReads(vercel, servers, pass, 10);
@@ -244,133 +222,87 @@ test('pages that are always open stay far below the monthly limit', async (t) =>
   assert.ok(forgotten <= 7, `${forgotten} reads in an hour`);
 });
 
-/** Without the random moments of fakeCache, a test can look a few thousand times. */
-function instantCache() {
-  const entries = new Map();
-  return {
-    get: async (key) => (entries.get(key)?.until > Date.now() ? entries.get(key).value : null),
-    set: async (key, value, { ttl }) =>
-      void entries.set(key, { value: structuredClone(value), until: Date.now() + ttl * 1000 }),
-  };
-}
-
-test('without the cache, everything still works', async (t) => {
-  t.mock.method(console, 'error', () => {});
-  const pass = stopClock(t);
-  const vercel = fakeVercel();
-  const broken = async () => {
-    throw new Error('The cache is not available.');
-  };
-  vercel.cache = { get: broken, set: broken };
-  const [here, there] = [openStore(vercel), openStore(vercel)];
-  await there.read();
-  await here.update(rename('Tigers'));
-  assert.equal(await firstName(here), 'Tigers');
-  pass(MINUTE);
-  assert.equal(await firstName(there), 'Tigers');
-  const perHour = await countReads(vercel, [there], pass, 60);
-  assert.ok(perHour <= 61, `${perHour} reads in an hour`);
-});
-
-test('a storage problem is reported, and the app does not look new', async (t) => {
-  const log = t.mock.method(console, 'error', () => {});
-  const pass = stopClock(t);
-  const vercel = fakeVercel();
-  await openStore(vercel).update(rename('Tigers'));
-  const { token } = vercel.blob;
-  vercel.blob.token = 'changed';
-  const store = openStore({ files: vercel.files });
-  const problem = { status: 503, message: /can't use its storage/ };
-  await assert.rejects(store.read(), problem);
-  for (let i = 0; i < 2; i++) {
-    pass(1000);
-    await assert.rejects(store.read(), problem);
-  }
-  assert.equal(vercel.blob.reads.length, 2, 'a broken storage is not asked every second');
-  assert.match(log.mock.calls[0].arguments[0].cause.message, /403/);
-  await assert.rejects(store.update(rename('Lions')), problem);
-
-  vercel.blob.token = token;
-  pass(3000);
-  assert.equal(await firstName(store), 'Tigers');
-});
-
-test('during an outage, pages still show the last data', async (t) => {
-  t.mock.method(console, 'error', () => {});
-  const pass = stopClock(t);
-  const { blob, files } = fakeVercel();
-  const store = openStore({ files });
-  await store.update(rename('Tigers'));
-  blob.token = 'changed';
-  pass(MINUTE);
-  assert.equal(await firstName(store), 'Tigers');
-});
-
-test('if somebody deletes the data file, the app starts again from zero', async (t) => {
+test('if Vercel drops everything, a server that still knows the data puts it back', async (t) => {
   const pass = stopClock(t);
   const vercel = fakeVercel();
   const store = openStore(vercel);
   await store.update(rename('Tigers'));
-  await vercel.files.remove(DATA);
-  pass(10 * MINUTE);
+  vercel.cache.entries.clear();
+  pass(MINUTE);
+  assert.equal(await firstName(store), 'Tigers');
+  assert.equal(await firstName(openStore(vercel)), 'Tigers', 'so new servers have it too');
+
+  vercel.cache.entries.clear();
+  await store.update((db) => void db.history.push('Friday'));
+  const { groups, history } = await openStore(vercel).read();
+  assert.deepEqual([groups[0].name, history], ['Tigers', ['Friday']]);
+});
+
+test('if nobody knows the data anymore, the admin can still log in', async () => {
+  const vercel = fakeVercel();
+  await openStore(vercel).update((db) => {
+    rename('Tigers')(db);
+    db.admin.passwordHash = 'changed';
+  });
+  vercel.cache.entries.clear();
+  const store = openStore(vercel);
   assert.equal(await firstName(store), 'Group 1');
-  await store.update(rename('Lions'));
+  const login = await createApp({ store })(
+    new Request('https://sports.example/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loginId: 'Gabriel', password: 'gabriel' }),
+    }),
+  );
+  assert.equal(login.status, 200);
+});
+
+test('during an outage, pages show the last data, and a new server does not look new', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const pass = stopClock(t);
+  const vercel = fakeVercel();
+  const store = openStore(vercel);
+  await store.update(rename('Tigers'));
+
+  vercel.cache.isBroken = true;
+  pass(MINUTE);
+  assert.equal(await firstName(store), 'Tigers');
+  const late = openStore(vercel);
+  await assert.rejects(late.read(), /not available/);
+  await assert.rejects(late.update(rename('Lions')), /not available/);
+
+  vercel.cache.isBroken = false;
   pass(3000);
-  assert.equal(await firstName(openStore(vercel)), 'Lions');
+  assert.equal(await firstName(late), 'Tigers');
 });
 
 test('many pages that notice a late group cause one save', async () => {
-  const { blob, files } = fakeVercel();
+  const { cache, files } = fakeVercel();
   const store = openStore({ files });
   await store.update((db) => {
     startMatch(db, secureRandom);
     db.match.turnEndsAt = Date.now() - 2000;
   });
-  blob.saves.length = 0;
+  cache.saves.length = 0;
   const answer = createApp({ store });
   const ask = () => answer(new Request('https://sports.example/api/state'));
   await Promise.all(Array.from({ length: 20 }, ask));
-  assert.deepEqual(blob.saves, [DATA]);
-  assert.equal(blob.reads.length, 2, 'one for the start of the game and one for the late group');
-});
-
-test('strangers cannot use up the monthly limits', async (t) => {
-  const pass = stopClock(t);
-  const { blob, cache, files } = fakeVercel();
-  const hash = await hashPassword('correct horse');
-  await files.write('admin-lock.json', '{}');
-  await openStore({ files, cache }).update((db) => {
-    db.admin.passwordHash = hash;
-    db.next.settings.game = 'deadline';
-    startMatch(db, secureRandom);
-    db.match.turnEndsAt = Date.now() - MINUTE;
+  assert.deepEqual(cache.saves, [DATA]);
   });
-  const answer = createApp({ store: openStore({ files, cache }) });
-  await answer(new Request('https://sports.example/api/state')); // ends the game
-  const { history } = await openStore({ files, cache }).read();
-  blob.reads.length = 0;
-  blob.saves.length = 0;
 
-  const post = { method: 'POST', body: '{"loginId":"admin","password":"let me in"}' };
-  const requests = {
-    state: {},
-    history: {},
-    [`replay/${history[0].id}`]: {},
-    'replay/nothing': {},
-    login: post,
-    logout: post,
-    setup: post,
-    startMatch: post,
-  };
-  for (let round = 0; round < 10; round++) {
-    pass(1000);
-    for (const [place, options] of Object.entries(requests)) {
-      const headers = { 'Content-Type': 'application/json', 'X-Forwarded-For': `stranger ${round}` };
-      await answer(new Request(`https://sports.example/api/${place}`, { ...options, headers }));
-    }
+test('strangers cannot make the app save anything', async () => {
+  const { cache, files } = fakeVercel();
+  const answer = createApp({ store: openStore({ files, cache }) });
+  for (const action of ['login', 'logout', 'setup', 'startMatch', 'play']) {
+    await answer(
+      new Request(`https://sports.example/api/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"loginId":"Gabriel","password":"let me in"}',
+      }),
+    );
   }
-  assert.deepEqual(blob.saves, []);
-  assert.deepEqual(blob.reads.sort(), ['admin-lock.json', `replays/${history[0].replayId}.json`]);
+  assert.deepEqual(cache.saves, []);
 });
 
 test('a server reads a replay only once', async () => {
@@ -381,7 +313,7 @@ test('a server reads a replay only once', async () => {
     assert.equal(await store.readReplay('friday'), '{"frames":[]}');
     assert.equal(await store.readReplay('nothing'), null);
   }
-  assert.deepEqual(vercel.blob.reads, ['replays/friday.json', 'replays/nothing.json']);
+  assert.deepEqual(vercel.cache.reads, ['replays/friday.json', 'replays/nothing.json']);
 });
 
 test('servers agree on who is online', async (t) => {
@@ -414,10 +346,12 @@ test('data from an older version of the app gets the newest settings', async () 
   const vercel = fakeVercel();
   const { savedAt, ...old } = structuredClone(await openStore(vercel).read());
   delete old.next.settings.coinsPerMonth;
+  old.admin = { loginId: 'admin', passwordHash: null };
   old.groups[0].name = 'Tigers';
   await vercel.files.write(DATA, JSON.stringify(old));
   const store = openStore({ files: vercel.files });
   assert.equal((await store.read()).next.settings.coinsPerMonth, 100);
+  assert.equal((await store.read()).admin.loginId, 'Gabriel');
   await store.update(rename('Lions'));
   assert.equal(await firstName(store), 'Lions');
 });
