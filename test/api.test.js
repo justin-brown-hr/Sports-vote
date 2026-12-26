@@ -63,11 +63,9 @@ async function startWithAdmin(storage) {
 }
 
 async function logInLead({ admin, browser }, group) {
-  const password = `password of ${group}`;
-  await admin.post('setGroupPassword', { group, password });
   const lead = browser();
   const { loginId } = (await admin.state()).groups.find(({ id }) => id === group);
-  assert.equal((await lead.post('login', { loginId, password })).status, 200);
+  assert.equal((await lead.post('login', { loginId })).status, 200);
   return lead;
 }
 
@@ -85,15 +83,15 @@ for (const [place, prepare] of Object.entries(storages)) {
     assert.equal(setup.status, 404, 'nobody can create another admin');
   });
 
-  testApp('a lead logs in with the login ID and password the admin chose', async (storage) => {
+  testApp('a lead logs in with just the login ID', async (storage) => {
     const { admin, browser } = await startWithAdmin(storage);
     await admin.post('changeGroup', { group: 'g2', name: 'Tigers', loginId: 'tina' });
-    await admin.post('setGroupPassword', { group: 'g2', password: 'volley-2026' });
 
     const lead = browser();
-    const password = 'volley-2026';
-    assert.equal((await lead.post('login', { loginId: 'tina', password: 'volley' })).status, 401);
-    assert.equal((await lead.post('login', { loginId: 'Tina', password })).status, 200);
+    for (const loginId of ['group2', '', undefined]) {
+      assert.equal((await lead.post('login', { loginId })).status, 401);
+    }
+    assert.equal((await lead.post('login', { loginId: 'Tina', password: '' })).status, 200);
     const state = await lead.state();
     assert.equal(state.account, 'g2');
     assert.equal(state.groups[1].name, 'Tigers');
@@ -102,11 +100,22 @@ for (const [place, prepare] of Object.entries(storages)) {
     assert.equal((await lead.state()).account, null);
   });
 
-  testApp('a lead without a password cannot log in', async (storage) => {
-    const { browser } = await startWithAdmin(storage);
+  testApp('the admin cannot log in without the password', async (storage) => {
+    const { browser } = startApp(storage);
     for (const password of ['', null, undefined]) {
-      assert.equal((await browser().post('login', { loginId: 'group3', password })).status, 401);
+      assert.equal((await browser().post('login', { ...gabriel, password })).status, 401);
     }
+  });
+
+  testApp('group logins neither use up tries nor allow more of them', async (storage) => {
+    const { browser } = startApp(storage);
+    const logIns = groupIds.map((id) => browser().post('login', { loginId: `group${id[1]}` }));
+    for (const { status } of await Promise.all(logIns)) assert.equal(status, 200);
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await browser().post('login', { ...gabriel, password: 'x' })).status, 401);
+      if (i < 4) assert.equal((await browser().post('login', { loginId: 'group1' })).status, 200);
+    }
+    assert.match((await browser().post('login', gabriel)).error, /Too many tries/);
   });
 
   testApp('password guessing is stopped after five tries from one address', async (storage) => {
@@ -141,7 +150,6 @@ for (const [place, prepare] of Object.entries(storages)) {
     const adminActions = [
       'changeSettings',
       'changeGroup',
-      'setGroupPassword',
       'changeAdminPassword',
       'startMatch',
       'stopMatch',
@@ -158,15 +166,16 @@ for (const [place, prepare] of Object.entries(storages)) {
     assert.equal((await app.admin.post('constructor')).status, 404);
   });
 
-  testApp('login IDs and the next settings are only shown to the admin', async (storage) => {
+  testApp('everybody can choose a login ID, but only the admin sees the next settings', async (storage) => {
     const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g1');
     const adminState = await app.admin.state();
-    assert.equal(adminState.groups[0].loginId, 'group1');
     assert.equal(adminState.next.title, 'Match day');
     for (const state of [await lead.state(), await app.browser().state()]) {
       assert.equal(state.next, undefined);
-      assert.doesNotMatch(JSON.stringify(state), /loginId|passwordHash|sessions/);
+      assert.equal(state.adminId, 'Gabriel');
+      assert.equal(state.groups[0].loginId, 'group1');
+      assert.doesNotMatch(JSON.stringify(state), /password|sessions/);
     }
   });
 
@@ -242,11 +251,13 @@ for (const [place, prepare] of Object.entries(storages)) {
     }
   });
 
-  testApp('a new password logs the lead out', async (storage) => {
+  testApp('a new login ID logs the lead out, a new name does not', async (storage) => {
     const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g5');
     assert.equal((await lead.state()).account, 'g5');
-    await app.admin.post('setGroupPassword', { group: 'g5', password: 'something else' });
+    await app.admin.post('changeGroup', { group: 'g5', name: 'Lions' });
+    assert.equal((await lead.state()).account, 'g5');
+    await app.admin.post('changeGroup', { group: 'g5', loginId: 'lions' });
     assert.equal((await lead.state()).account, null);
   });
 

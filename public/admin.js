@@ -105,12 +105,8 @@ function fillNow() {
   find('#start').disabled = isPlaying;
   find('#start').textContent = isPlaying ? 'A game is running' : 'Start the game';
 
-  const missing = groups.filter(({ hasPassword }) => !hasPassword);
   const online = groups.filter((group) => group.online).length;
-  find('#ready').textContent =
-    missing.length > 0
-      ? `No password yet: ${listNames(missing)}. Their leads can't log in.`
-      : `${online} of ${groups.length} leads are logged in.`;
+  find('#ready').textContent = `${online} of ${groups.length} leads are logged in.`;
 }
 
 find('#stop').addEventListener('click', async () => {
@@ -148,11 +144,6 @@ function groupRow(id) {
     autocomplete: 'off',
     spellcheck: 'false',
   });
-  const passwordButton = h('button', {
-    type: 'button',
-    class: 'button small',
-    onclick: () => askPassword(id),
-  });
   const status = h('span', { class: 'status' });
 
   const element = h(
@@ -161,7 +152,7 @@ function groupRow(id) {
     h('td', {}, h('label', { class: 'bib-picker', title: 'Change the color' }, picture, color)),
     h('td', {}, name),
     h('td', {}, loginId),
-    h('td', {}, h('span', { class: 'password' }, passwordButton, status)),
+    h('td', {}, status),
   );
 
   function update(group) {
@@ -169,79 +160,11 @@ function groupRow(id) {
     fillField(color, group.color);
     fillField(name, group.name);
     fillField(loginId, group.loginId);
-    passwordButton.textContent = group.hasPassword ? 'New password' : 'Set password';
-    status.textContent = group.online ? 'Logged in' : group.hasPassword ? '' : 'None yet';
+    status.textContent = group.online ? 'Logged in' : 'Not logged in';
     status.classList.toggle('online', group.online);
   }
 
   return { element, update };
-}
-
-function askPassword(id) {
-  const { name, loginId, online } = state.groups.find((group) => group.id === id);
-  const input = h('input', {
-    name: 'password',
-    value: suggestPassword(),
-    minlength: 8,
-    maxlength: 100,
-    required: true,
-    autocomplete: 'off',
-    spellcheck: 'false',
-  });
-  const close = () => dialog.close();
-  const form = h(
-    'form',
-    {
-      onsubmit: async (event) => {
-        event.preventDefault();
-        if (await act('setGroupPassword', { group: id, password: input.value })) {
-          form.replaceWith(loginDetails(name, loginId, input.value, close));
-        }
-      },
-    },
-    h('h2', {}, `Password for ${name}`),
-    h('label', { class: 'row' }, 'New password', input, h('small', {}, 'At least 8 characters.')),
-    online && h('p', { class: 'hint' }, 'The lead is logged in now and will be logged out.'),
-    h(
-      'div',
-      { class: 'buttons' },
-      h('button', { class: 'button main' }, 'Save password'),
-      h('button', { type: 'button', class: 'button', onclick: close }, 'Go back'),
-    ),
-  );
-  const dialog = h('dialog', { class: 'dialog', onclose: () => dialog.remove() }, form);
-  document.body.append(dialog);
-  dialog.showModal();
-  input.select();
-}
-
-function loginDetails(name, loginId, password, close) {
-  return h(
-    'div',
-    {},
-    h('h2', {}, `Give this to the lead of ${name}`),
-    h(
-      'dl',
-      { class: 'login-details' },
-      h('dt', {}, 'Login ID'),
-      h('dd', {}, loginId),
-      h('dt', {}, 'Password'),
-      h('dd', {}, password),
-    ),
-    h('p', { class: 'hint' }, "The app can't show this password again. You can always set a new one."),
-    h('button', { type: 'button', class: 'button main', onclick: close }, 'Done'),
-  );
-}
-
-const words =
-  'corner whistle jersey captain stadium referee header striker setter libero spike serve rally pitch bench medal'.split(
-    ' ',
-  );
-
-function suggestPassword() {
-  const [first, second, number] = crypto.getRandomValues(new Uint32Array(3));
-  const digits = String(number % 10_000).padStart(4, '0');
-  return `${words[first % words.length]}-${words[second % words.length]}-${digits}`;
 }
 
 find('#own-password').addEventListener('submit', async (event) => {

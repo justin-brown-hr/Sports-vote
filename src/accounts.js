@@ -27,10 +27,15 @@ export async function passwordMatches(password, hash) {
   return timingSafeEqual(await scryptKey(password, salt, 32), key);
 }
 
-/** Returns 'admin' or a group id if the login ID and password are right, or null. */
-export async function checkLogin(db, loginId, password) {
+/** Returns the group with this login ID, or null. Group leads need no password. */
+export function checkGroupLogin(db, loginId) {
   const login = findLogin(db, String(loginId).trim());
-  return (await passwordMatches(password, login?.passwordHash)) ? login.id : null;
+  return login && login.id !== 'admin' ? login.id : null;
+}
+
+export async function checkAdminLogin({ admin }, loginId, password) {
+  const isAdmin = String(loginId).trim().toLowerCase() === admin.loginId.toLowerCase();
+  return isAdmin && (await passwordMatches(password, admin.passwordHash));
 }
 
 /** Returns the token for the browser's cookie. Only its hash is stored. */
@@ -56,14 +61,19 @@ export function closeSession(db, token) {
 /** Slows down password guessing. Every server counts on its own. */
 export function createTryLimit() {
   const tries = new Map(); // address -> { count, until }
+  /** Throws an error if this address has to wait. */
+  function check(address, now = Date.now()) {
+    for (const [old, { until }] of tries) if (until <= now) tries.delete(old);
+    if (tries.get(address)?.count >= MAX_TRIES) {
+      throw new RuleError('Too many tries. Wait 30 seconds, then try again.');
+    }
+  }
   return {
+    check,
     count(address, now = Date.now()) {
-      for (const [old, { until }] of tries) if (until <= now) tries.delete(old);
+      check(address, now);
       const { count, until } = tries.get(address) ?? { count: 0, until: now + TRY_TIME };
       tries.set(address, { count: count + 1, until });
-      if (count >= MAX_TRIES) {
-        throw new RuleError('Too many tries. Wait 30 seconds, then try again.');
-      }
     },
     clear: (address) => tries.delete(address),
   };
@@ -75,18 +85,17 @@ export function setAdminPassword(db, passwordHash, token) {
   closeSessionsOf(db, 'admin', hashToken(token));
 }
 
-export function setGroupPassword(db, groupId, passwordHash) {
-  findGroup(db, groupId).passwordHash = passwordHash;
-  closeSessionsOf(db, groupId);
-}
-
 export function changeGroup(db, groupId, changes) {
   const checks = {
     name: (value) => text(value, 24, 'Give the group a name of up to 24 characters.'),
     color: checkColor,
     loginId: (value) => checkLoginId(db, groupId, value),
   };
-  Object.assign(findGroup(db, groupId), checkFields(checks, changes));
+  const group = findGroup(db, groupId);
+  const oldLoginId = group.loginId;
+  Object.assign(group, checkFields(checks, changes));
+  // The lead has to choose the new one.
+  if (group.loginId !== oldLoginId) closeSessionsOf(db, groupId);
 }
 
 function findGroup(db, groupId) {

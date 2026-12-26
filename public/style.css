@@ -294,20 +294,6 @@ legend {
   display: grid;
   gap: 1.1rem;
 }
-.login-details {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.35rem 1rem;
-  margin: 0;
-  padding: 0.9rem 1rem;
-  border-radius: 6px;
-  background: var(--page);
-}
-.login-details dd {
-  margin: 0;
-  font-weight: 600;
-  user-select: all;
-}
 
 /* ---------- Top bar ---------- */
 
@@ -501,13 +487,8 @@ td {
 .bib-picker:has(:focus-visible) {
   outline: 3px solid var(--focus);
 }
-.password {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  white-space: nowrap;
-}
 .status {
+  white-space: nowrap;
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }

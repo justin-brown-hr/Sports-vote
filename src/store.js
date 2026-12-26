@@ -51,7 +51,6 @@ const firstData = () => ({
     name: `Group ${index + 1}`,
     color,
     loginId: `group${index + 1}`,
-    passwordHash: null, // The lead can log in once the admin sets a password.
   })),
   next: newDay(), // the match day that the admin is preparing
   match: null, // the running or latest game
