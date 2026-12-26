@@ -9,7 +9,7 @@ try {
   const { account, adminId, groups } = await get('state');
   if (account) goHome(account);
   loginId.append(
-    ...groups.map((group) => h('option', { value: group.loginId }, `${group.loginId} · ${group.name}`)),
+    ...groups.map((group) => h('option', { value: group.loginId }, group.name)),
     h('option', { value: adminId, 'data-admin': true }, `${adminId} (admin)`),
   );
   showPassword(); // The browser may have kept the choice from before.

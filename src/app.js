@@ -18,7 +18,7 @@ import {
 import { gameList } from './games/index.js';
 import {
   catchUp,
-  changeSettings,
+  createGame,
   isOverdue,
   openSwitchCards,
   play,
@@ -75,7 +75,7 @@ export function createApp({ store, random = secureRandom }) {
   };
 
   const adminActions = {
-    changeSettings: ({ body }) => store.update((db) => changeSettings(db, body)),
+    createGame: ({ body }) => store.update((db) => createGame(db, body.title)),
     changeGroup: ({ body: { group, ...changes } }) =>
       store.update((db) => changeGroup(db, group, changes)),
     async changeAdminPassword({ body, token }) {
@@ -164,7 +164,6 @@ export function createApp({ store, random = secureRandom }) {
       games: gameList,
       match: viewMatch(data, account),
       switchCard: switchTo ? { sport: switchTo, used: Boolean(data.next.claims[account]) } : null,
-      ...(isAdmin && { next: data.next.settings }),
     };
   }
 

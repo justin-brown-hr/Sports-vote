@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createApp } from '../src/app.js';
-import { play, startMatch } from '../src/match.js';
+import { createGame, firstSettings, play, startMatch as startCreated } from '../src/match.js';
 import { RuleError, secureRandom } from '../src/rules.js';
 import { openStore } from '../src/store.js';
 import { fakeVercel } from './fake-vercel.js';
@@ -17,6 +17,12 @@ const DATA = 'sports-vote.json';
 function stopClock(t) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   return (ms) => t.mock.timers.tick(ms);
+}
+
+/** Most tests need a running game, however it was created. */
+function startMatch(db, random) {
+  createGame(db, 'Friday');
+  return startCreated(db, random);
 }
 
 const rename = (name) => (db) => {
@@ -280,6 +286,7 @@ test('many pages that notice a late group cause one save', async () => {
   const { cache, files } = fakeVercel();
   const store = openStore({ files });
   await store.update((db) => {
+    db.next.settings.game = 'packs'; // Another game could end, which also saves a replay.
     startMatch(db, secureRandom);
     db.match.turnEndsAt = Date.now() - 2000;
   });
@@ -342,15 +349,16 @@ test('servers agree on who is online', async (t) => {
   assert.deepEqual(servers[1].online(), ['g3']);
 });
 
-test('data from an older version of the app gets the newest settings', async () => {
+test('data from an older version of the app keeps its title, but not its other settings', async () => {
   const vercel = fakeVercel();
   const { savedAt, ...old } = structuredClone(await openStore(vercel).read());
-  delete old.next.settings.coinsPerMonth;
+  old.next.settings = { title: 'Friday', date: '2027-01-05', game: 'packs', turnSeconds: 0 };
   old.admin = { loginId: 'admin', passwordHash: null };
   old.groups[0].name = 'Tigers';
   await vercel.files.write(DATA, JSON.stringify(old));
   const store = openStore({ files: vercel.files });
-  assert.equal((await store.read()).next.settings.coinsPerMonth, 100);
+  const { settings } = (await store.read()).next;
+  assert.deepEqual(settings, { ...firstSettings, title: 'Friday' });
   assert.equal((await store.read()).admin.loginId, 'Gabriel');
   await store.update(rename('Lions'));
   assert.equal(await firstName(store), 'Lions');

@@ -1,19 +1,22 @@
 // Match days: preparing the next one, playing it, and storing the result.
 
 import { randomBytes } from 'node:crypto';
-import { checkFields, oneOf, optionalDate, text, wholeNumber, yesNo } from './checks.js';
+import { text } from './checks.js';
 import { gameList, games } from './games/index.js';
 import { RuleError, freePicks, pick, possibleDeals, sportOf, switchCards } from './rules.js';
 
 const RESULT_TIME = 12 * 60 * 60 * 1000; // how long the tickets stay on every screen
-const START_TIME = 5000; // extra time for the first move, until every page has seen the start
+const READY_TIME = 2500; // until every page has heard of the start and can show the countdown
+const COUNT_TIME = 5000; // 5, 4, 3, 2, 1
+const START_TIME = 2000; // extra time for the first move, for GO! and slow pages
 const WHEEL_TIME = 5000; // and some more while the wheel spins
 const GRACE_TIME = 1500; // for moves that are on their way when the clock reaches zero
 
+/** The admin only chooses the title. Everything else is the same for every match day. */
 export const firstSettings = {
   title: 'Match day',
   date: '', // YYYY-MM-DD. Empty means the day the game starts.
-  game: 'packs', // or 'surprise', to let the wheel pick one
+  game: 'surprise', // The wheel picks one of the games. The id of a game picks that one.
   turnSeconds: 60, // 0 means no time limit
   switchCards: true,
   allowSwaps: true, // Mystery Packs
@@ -21,32 +24,20 @@ export const firstSettings = {
   coinsPerMonth: 100, // Transfer Deadline Day, for each group
 };
 
-const settingChecks = {
-  title: (value) => text(value, 60, 'Give the match day a name of up to 60 characters.'),
-  date: (value) => optionalDate(value, 'Choose a real date, or leave it empty.'),
-  game: (value) =>
-    oneOf(value, [...Object.keys(games), 'surprise'], 'Choose one of the games in the list.'),
-  turnSeconds: (value) =>
-    value === 0
-      ? value
-      : wholeNumber(value, 10, 600, 'A move can take 10 to 600 seconds, or 0 for no limit.'),
-  switchCards: yesNo,
-  allowSwaps: yesNo,
-  shots: (value) => wholeNumber(value, 1, 5, 'A group can take 1 to 5 shots.'),
-  coinsPerMonth: (value) => wholeNumber(value, 10, 1000, 'Give each group 10 to 1000 coins.'),
-};
-
-/** The next match day. The admin can prepare it at any time, even during a game. */
+/** The next match day. Nobody can start it until the admin has created it with a name. */
 export const newDay = (settings = firstSettings) => ({
-  settings: { ...settings, date: '' },
+  settings: { ...settings, title: firstSettings.title, date: '' },
+  isCreated: false,
   claims: {}, // switch cards in use, as group id -> sport
 });
 
 const isPlaying = ({ match }) => match?.phase === 'playing';
 
-export function changeSettings(db, changes) {
-  Object.assign(db.next.settings, checkFields(settingChecks, changes));
-  if (!db.next.settings.switchCards) db.next.claims = {};
+/** Creates the next game, so that the leads can get ready. Until it starts, this can rename it. */
+export function createGame(db, title) {
+  if (isPlaying(db)) throw new RuleError('A game is already running.');
+  db.next.settings.title = text(title, 60, 'Give the game a name of up to 60 characters.');
+  db.next.isCreated = true;
 }
 
 /** The switch cards that groups can use for the next match day, as group id -> sport. */
@@ -73,6 +64,7 @@ export function takeBackSwitchCard(db, groupId) {
  */
 export function startMatch(db, random, now = Date.now()) {
   if (isPlaying(db)) throw new RuleError('A game is already running.');
+  if (!db.next.isCreated) throw new RuleError('Create a game first.');
   const { claims, settings } = db.next;
   const groupIds = db.groups.map(({ id }) => id);
   const date = settings.date || localDate(now);
@@ -93,6 +85,7 @@ export function startMatch(db, random, now = Date.now()) {
     gameId: wheel ? pick(wheel, random) : settings.game,
     game: null, // the state of the game itself
     log: [],
+    startsAt: now + READY_TIME + COUNT_TIME, // when the countdown is at zero
     turnEndsAt: null,
     finishedAt: null,
     frames: [showNextDay(db)], // what spectators saw after every move, for the replay
@@ -108,7 +101,7 @@ export function startMatch(db, random, now = Date.now()) {
   }
 
   match.game = games[match.gameId].start(match, random, db.history);
-  startClock(match, now + START_TIME + (wheel ? WHEEL_TIME : 0));
+  startClock(match, match.startsAt + START_TIME + (wheel ? WHEEL_TIME : 0));
   match.frames.push(frameOf(match));
   return null;
 }
@@ -140,12 +133,14 @@ export function catchUp(db, random, now = Date.now()) {
   return replay;
 }
 
-/** Ends a running game without a result. Switch cards can be used again. */
+/** Ends a running game without a result. It can start again, with the same switch cards. */
 export function stopMatch(db) {
   requirePlaying(db);
   const { claims, settings } = db.match;
   if (db.next.settings.switchCards) db.next.claims = claims;
   db.next.settings.date ||= settings.date;
+  db.next.settings.title = settings.title;
+  db.next.isCreated = true;
   db.match = null;
 }
 
@@ -162,15 +157,18 @@ export function removeResult(db, id) {
 /** What an account may see. Spectators have no account. */
 export function viewMatch(db, account = null, now = Date.now()) {
   const { match } = db;
-  const isOver = match?.phase === 'finished' && now > match.finishedAt + RESULT_TIME;
+  const isOver =
+    match?.phase === 'finished' &&
+    (db.next.isCreated || now > match.finishedAt + RESULT_TIME);
   return !match || isOver ? showNextDay(db) : showMatch(match, account);
 }
 
 /** Before a game, the fields already show the groups that used a switch card. */
-function showNextDay({ next: { claims, settings } }) {
+function showNextDay({ next: { claims, isCreated, settings } }) {
   return {
     id: null,
     phase: 'lobby',
+    isCreated: Boolean(isCreated),
     title: settings.title,
     date: settings.date || null,
     gameId: settings.game,
@@ -186,7 +184,7 @@ function showNextDay({ next: { claims, settings } }) {
 }
 
 function showMatch(match, account = null) {
-  const { date, gameId, given, id, log, phase, settings, turnEndsAt, wheel } = match;
+  const { date, gameId, given, id, log, phase, settings, startsAt, turnEndsAt, wheel } = match;
   return {
     id,
     phase,
@@ -200,15 +198,16 @@ function showMatch(match, account = null) {
     active: phase === 'playing' ? games[gameId].active(match) : [],
     game: match.game && games[gameId].view(match, account),
     log,
+    startsAt,
     turnEndsAt,
   };
 }
 
 /**
  * What spectators see now, for the replay. It has to be a copy, because the match itself keeps
- * changing. An old clock would only be confusing in a replay.
+ * changing. An old clock or countdown would only be confusing in a replay.
  */
-const frameOf = (match) => structuredClone({ ...showMatch(match), turnEndsAt: null });
+const frameOf = (match) => structuredClone({ ...showMatch(match), startsAt: null, turnEndsAt: null });
 
 const ticketsOf = (match) => (match.game ? games[match.gameId].tickets(match) : match.given);
 

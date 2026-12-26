@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   catchUp,
-  changeSettings,
+  createGame,
   isOverdue,
+  newDay,
   openSwitchCards,
   removeResult,
   startMatch,
@@ -31,33 +32,35 @@ const twoDays = () => [
   pastDay(['g4', 'g1', 'g5'], { id: 'second' }),
 ];
 
-test('settings can change during a game, but only count for the next match day', () => {
-  const db = makeDb({ settings: { title: 'Tuesday', shots: 2 } });
+test('a game needs a name before it can start', () => {
+  const db = makeDb();
+  db.next = newDay();
+  assert.throws(() => startMatch(db, random), RuleError);
+  createGame(db, 'Tuesday');
+  createGame(db, '  Friday   game ');
+  assert.deepEqual([viewMatch(db).title, viewMatch(db).isCreated], ['Friday game', true]);
   startMatch(db, random);
-  changeSettings(db, { title: 'Friday', shots: 5 });
-  assert.equal(viewMatch(db).title, 'Tuesday');
-  assert.equal(viewMatch(db).shots, 2);
-  assert.equal(db.next.settings.title, 'Friday');
+  assert.equal(viewMatch(db).title, 'Friday game');
+  assert.equal(db.next.isCreated, false);
+  assert.throws(() => createGame(db, 'Next'), RuleError);
 });
 
-test('settings that make no sense are refused', () => {
+test('every page can count down from five, and then the first group gets its full time', () => {
+  const db = makeDb({ settings: { turnSeconds: 30 } });
+  const now = Date.now();
+  startMatch(db, random, now);
+  const { startsAt, turnEndsAt } = viewMatch(db);
+  assert.ok(startsAt - now > 5000);
+  assert.ok(turnEndsAt - startsAt >= 30_000);
+});
+
+test('names that make no sense are refused', () => {
   const db = makeDb();
-  const before = structuredClone(db.next.settings);
-  const changes = [
-    { title: '   ' },
-    { date: 'tomorrow' },
-    { date: '2026-02-31' },
-    { game: 'chess' },
-    { turnSeconds: 3 },
-    { allowSwaps: 'yes' },
-    { shots: 6 },
-    { coinsPerMonth: 5 },
-    { admin: true },
-  ];
-  for (const change of changes) {
-    assert.throws(() => changeSettings(db, change), RuleError, JSON.stringify(change));
+  const before = structuredClone(db.next);
+  for (const title of ['   ', '', undefined, 7, 'x'.repeat(61)]) {
+    assert.throws(() => createGame(db, title), RuleError);
   }
-  assert.deepEqual(db.next.settings, before);
+  assert.deepEqual(db.next, before);
 });
 
 test('only one game can run at a time', () => {
@@ -69,19 +72,19 @@ test('only one game can run at a time', () => {
 test('the clock gives each move the time the admin chose, and the first one some more', () => {
   const db = makeDb({ settings: { turnSeconds: 30 } });
   startMatch(db, random, 1_000);
-  assert.equal(db.match.turnEndsAt, 36_000);
-  timeOut(db, random, 36_000);
-  assert.equal(db.match.turnEndsAt, 66_000);
+  assert.equal(db.match.turnEndsAt, 40_500);
+  timeOut(db, random, 40_500);
+  assert.equal(db.match.turnEndsAt, 70_500);
 });
 
 test('a move that arrives just after the clock reached zero still counts', () => {
   const db = makeDb({ settings: { turnSeconds: 30 } });
   startMatch(db, random, 1_000);
-  assert.equal(isOverdue(db, 37_000), false);
-  assert.equal(catchUp(db, random, 37_000), null);
+  assert.equal(isOverdue(db, 41_500), false);
+  assert.equal(catchUp(db, random, 41_500), null);
   assert.equal(db.match.log.length, 0);
-  assert.equal(isOverdue(db, 38_000), true);
-  catchUp(db, random, 38_000);
+  assert.equal(isOverdue(db, 42_500), true);
+  catchUp(db, random, 42_500);
   assert.equal(db.match.log.length, 1);
 });
 
@@ -133,11 +136,14 @@ test('the replay shows the start, every move and the result', () => {
 test('the tickets stay on the screens for twelve hours', () => {
   const db = makeDb({ settings: { title: 'Tuesday' } });
   playToTheEnd(db);
-  changeSettings(db, { title: 'Friday' });
   const hour = 60 * 60 * 1000;
   assert.equal(viewMatch(db, null, db.match.finishedAt + 11 * hour).phase, 'finished');
   const later = viewMatch(db, null, db.match.finishedAt + 13 * hour);
-  assert.deepEqual([later.phase, later.title], ['lobby', 'Friday']);
+  assert.deepEqual([later.phase, later.title], ['lobby', 'Match day']);
+
+  createGame(db, 'Friday');
+  const next = viewMatch(db, null, db.match.finishedAt + hour);
+  assert.deepEqual([next.phase, next.title], ['lobby', 'Friday'], 'or until the next game');
 });
 
 test('stopping a game stores nothing and gives the switch cards back', () => {
@@ -150,6 +156,7 @@ test('stopping a game stores nothing and gives the switch cards back', () => {
   assert.equal(db.history.length, 2);
   assert.deepEqual(db.next.claims, { g1: VOLLEYBALL });
   assert.equal(db.next.settings.date, '2027-01-05');
+  assert.equal(db.next.isCreated, true, 'it can start again');
   assert.throws(() => stopMatch(db), RuleError);
 });
 
@@ -199,13 +206,5 @@ test('switch cards can be used and taken back between games', () => {
 
   startMatch(db, random);
   assert.deepEqual(openSwitchCards(db), {}, 'the running game can still change who gets one');
-  assert.throws(() => useSwitchCard(db, 'g1'), RuleError);
-});
-
-test('turning switch cards off takes back the ones in use', () => {
-  const db = makeDb({ history: twoDays() });
-  useSwitchCard(db, 'g1');
-  changeSettings(db, { switchCards: false });
-  assert.deepEqual(db.next.claims, {});
   assert.throws(() => useSwitchCard(db, 'g1'), RuleError);
 });

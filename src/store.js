@@ -58,9 +58,9 @@ const firstData = () => ({
   sessions: {}, // hashed session token -> { account, expiresAt }
 });
 
-/** An older version of the app may have saved the data without the newest settings. */
+/** An older version of the app may have saved other settings, or no admin password. */
 function complete(data) {
-  const settings = { ...firstSettings, ...data.next.settings };
+  const settings = { ...firstSettings, title: data.next.settings.title };
   const admin = data.admin.passwordHash ? data.admin : { ...firstAdmin };
   return { savedAt: 0, ...data, admin, next: { ...data.next, settings } };
 }

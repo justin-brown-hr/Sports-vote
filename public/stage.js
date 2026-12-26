@@ -13,6 +13,7 @@ import {
   sportNames,
   sportOf,
 } from './base.js';
+import { countDown, prepareCountdown, stopOldCountdown } from './countdown.js';
 import { deadline } from './deadline.js';
 import { packs } from './packs.js';
 import { shootout } from './shootout.js';
@@ -51,6 +52,8 @@ export function createStage(root, { onShown = () => {} } = {}) {
   /** Shows a state after the earlier ones. The promise is done when it is on the page. */
   function update(state) {
     clockOffset = state.now - Date.now();
+    stopOldCountdown(state.match);
+    if (state.match.isCreated) prepareCountdown();
     ready = ready
       .then(() => show(state))
       .then(() => onShown(state))
@@ -62,9 +65,12 @@ export function createStage(root, { onShown = () => {} } = {}) {
     const before = shown;
     shown = state;
     const { match } = state;
-    const still = !before || document.hidden;
+    const counted = await countDown(match, clockOffset);
+    const still = !(before || counted) || document.hidden;
 
-    const justStarted = before?.match.phase === 'lobby' && match.phase === 'playing';
+    // The countdown can also be the first thing a page shows.
+    const justStarted =
+      counted || (before?.match.phase === 'lobby' && match.phase === 'playing');
     if (justStarted && match.wheel && !still) {
       const onWheel = state.games.filter(({ id }) => match.wheel.includes(id));
       await spinWheel(root, onWheel, match.gameId);
@@ -157,7 +163,10 @@ async function glide(change) {
 
 const phases = {
   lobby: {
-    message: () => 'Waiting for the team lead to start',
+    message: ({ match }) =>
+      match.isCreated
+        ? 'Waiting for the team lead to start'
+        : 'Waiting for the team lead to create a game',
     bench: (view, game) => [
       h(
         'ul',

@@ -87,8 +87,8 @@ test('one clock runs for all bids, and late groups get a card that is left', () 
   const db = start({ turnSeconds: 60 });
   const random = seededRandom(1);
   play(db, 'g1', { type: 'bid', card: VOLLEYBALL, coins: 1 }, random, 30_000);
-  assert.equal(db.match.turnEndsAt, 66_000);
-  timeOut(db, random, 66_000);
+  assert.equal(db.match.turnEndsAt, 70_500);
+  timeOut(db, random, 70_500);
   assert.equal(db.match.phase, 'finished');
   assert.equal(db.history[0].cards.g1, VOLLEYBALL);
   assert.deepEqual(db.history[0].paid, { g1: 1 });
