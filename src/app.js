@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import {
   SESSION_SECONDS,
   changeGroup,
-  checkLogin,
+  checkAdminLogin,
+  checkGroupLogin,
   closeSession,
   createTryLimit,
   hashPassword,
@@ -13,7 +14,6 @@ import {
   passwordMatches,
   sessionAccount,
   setAdminPassword,
-  setGroupPassword,
 } from './accounts.js';
 import { gameList } from './games/index.js';
 import {
@@ -47,10 +47,19 @@ export function createApp({ store, random = secureRandom }) {
   const openActions = {
     async login(context) {
       const { address, body } = context;
+      const data = await store.read();
+      // A group login neither counts as a try nor clears the wrong ones. Otherwise it would allow
+      // more guesses of the admin password.
+      tries.check(address);
+      const group = checkGroupLogin(data, body.loginId);
+      if (group) return logIn(context, group);
+
       tries.count(address);
-      const account = await checkLogin(await store.read(), body.loginId, body.password);
-      if (!account) throw new HttpError(401, 'Wrong login ID or password.');
-      return logIn(context, account);
+      if (!(await checkAdminLogin(data, body.loginId, body.password))) {
+        throw new HttpError(401, 'Wrong login. Choose your login ID again and check the password.');
+      }
+      tries.clear(address);
+      return logIn(context, 'admin');
     },
     async logout({ account, request, token }) {
       if (account) await store.update((db) => closeSession(db, token));
@@ -69,10 +78,6 @@ export function createApp({ store, random = secureRandom }) {
     changeSettings: ({ body }) => store.update((db) => changeSettings(db, body)),
     changeGroup: ({ body: { group, ...changes } }) =>
       store.update((db) => changeGroup(db, group, changes)),
-    async setGroupPassword({ body }) {
-      const hash = await hashPassword(body.password);
-      await store.update((db) => setGroupPassword(db, body.group, hash));
-    },
     async changeAdminPassword({ body, token }) {
       const { admin } = await store.read();
       if (!(await passwordMatches(body.current, admin.passwordHash))) {
@@ -89,8 +94,7 @@ export function createApp({ store, random = secureRandom }) {
     },
   };
 
-  async function logIn({ address, request }, account) {
-    tries.clear(address);
+  async function logIn({ request }, account) {
     const token = await store.update((db) => openSession(db, account));
     return json({ account }, { 'Set-Cookie': cookie(request, token, SESSION_SECONDS) });
   }
@@ -149,12 +153,13 @@ export function createApp({ store, random = secureRandom }) {
     const switchTo = openSwitchCards(data)[account];
     return {
       account, // 'admin', a group id, or null for spectators
-      groups: data.groups.map(({ id, name, color, loginId, passwordHash }) => ({
+      adminId: data.admin.loginId, // The login page lists all login IDs.
+      groups: data.groups.map(({ id, name, color, loginId }) => ({
         id,
         name,
         color,
+        loginId,
         online: online.includes(id),
-        ...(isAdmin && { loginId, hasPassword: Boolean(passwordHash) }),
       })),
       games: gameList,
       match: viewMatch(data, account),

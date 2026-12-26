@@ -18,11 +18,13 @@
       <form>
         <label class="row">
           Login ID
-          <input name="loginId" autocomplete="username" spellcheck="false" required autofocus />
+          <select name="loginId" required>
+            <option value="">Choose who you are</option>
+          </select>
         </label>
-        <label class="row">
+        <label id="password" class="row" hidden>
           Password
-          <input name="password" type="password" autocomplete="current-password" required />
+          <input name="password" type="password" autocomplete="current-password" required disabled />
         </label>
         <p class="form-error" role="alert"></p>
         <button class="button main">Log in</button>

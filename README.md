@@ -18,11 +18,11 @@ Only the owner of the GitHub repository can do this, because Vercel doesn't let 
 
 1. Log in at [vercel.com/new](https://vercel.com/new) with the GitHub account that owns the repository, import it and click **Deploy**. If it isn't in the list, click **Adjust GitHub App Permissions** and add it.
 2. Open the address under **Settings → Domains** and log in as the admin, with the login ID `Gabriel` and the password you were given.
-3. Set a password for each group lead under **Groups and logins**.
+3. The group leads choose their group on the login page. They need no password, so anyone who knows the address can play for a group.
 
 From then on, every push to GitHub updates the app.
 
-**The data is not kept for certain.** It is in Vercel's Runtime Cache, which survives a new deployment but may drop data that nobody used for a while. The app then starts again from zero: the history is empty, the group leads need new passwords, and the admin has the first password again.
+**The data is not kept for certain.** It is in Vercel's Runtime Cache, which survives a new deployment but may drop data that nobody used for a while. The app then starts again from zero: the history is empty, the groups have their first names and login IDs again, and the admin has the first password again.
 
 ## Try it on a PC
 
