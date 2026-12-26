@@ -21,81 +21,30 @@
 
     <main class="setup" hidden>
       <section class="card">
-        <h2>Next match day</h2>
-        <form id="settings">
+        <h2 id="title"></h2>
+        <p id="now"></p>
+        <form id="create">
           <label class="row">
-            Name
-            <input name="title" maxlength="60" autocomplete="off" />
+            Name of the game
+            <input name="title" maxlength="60" autocomplete="off" required />
           </label>
-          <label class="row">
-            Date
-            <input name="date" type="date" />
-            <small>Leave it empty to use the day you start.</small>
-          </label>
-          <fieldset class="row">
-            <legend>Game</legend>
-            <div id="games" class="choices"></div>
-          </fieldset>
-          <label class="row">
-            Time for each move
-            <select name="turnSeconds" data-number>
-              <option value="0">No limit</option>
-              <option value="15">15 seconds</option>
-              <option value="30">30 seconds</option>
-              <option value="60">1 minute</option>
-              <option value="120">2 minutes</option>
-            </select>
-            <small>When time runs out, the app moves for the group.</small>
-          </label>
-          <label class="check">
-            <input type="checkbox" name="switchCards" />
-            <span>
-              Use switch cards
-              <small>A group that had the same sport twice in a row may switch to the other one.</small>
-            </span>
-          </label>
-          <label class="check" data-game="packs">
-            <input type="checkbox" name="allowSwaps" />
-            <span>Groups may swap cards <small>Mystery Packs</small></span>
-          </label>
-          <label class="row" data-game="shootout">
-            Shots for each group
-            <select name="shots" data-number>
-              <option>1</option>
-              <option>2</option>
-              <option>3</option>
-              <option>4</option>
-              <option>5</option>
-            </select>
-            <small>Penalty Shootout</small>
-          </label>
-          <label class="row" data-game="deadline">
-            Coins for each group per month
-            <input type="number" name="coinsPerMonth" min="10" max="1000" data-number />
-            <small>Transfer Deadline Day</small>
-          </label>
+          <button id="save-game" class="button main"></button>
         </form>
-        <div class="start">
-          <p id="ready" class="hint"></p>
-          <button type="button" id="start" class="button main">Start the game</button>
+        <div id="lobby" hidden>
+          <ul id="leads" class="leads"></ul>
+          <button type="button" id="start" class="button main">Start</button>
+          <button type="button" id="rename" class="button">Change the name</button>
         </div>
+        <button type="button" id="stop" class="button danger" hidden>Stop the game</button>
+        <a class="button" href="/screen">Watch on the big screen</a>
       </section>
 
       <div class="column">
         <section class="card">
-          <h2>Right now</h2>
-          <p id="now"></p>
-          <div class="buttons">
-            <a class="button" href="/screen">Watch on the big screen</a>
-            <button type="button" id="stop" class="button danger">Stop the game</button>
-          </div>
-        </section>
-
-        <section class="card">
           <h2>Groups and logins</h2>
           <p class="hint">
-            Group leads choose their login ID on the login page. They need no password. A new login ID
-            logs the lead out.
+            Group leads choose their group on the login page. They need no password. To log a lead out,
+            change the login ID.
           </p>
           <div class="table-scroll">
             <table class="groups">

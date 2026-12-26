@@ -36,8 +36,8 @@ Then open http://localhost:3000 and log in as the admin. This copy has its own d
 
 ## A match day
 
-1. The team lead sets up the next match day in the admin panel. This works at any time, also during a game.
-2. The team lead presses **Start the game**, and the group leads play from their own PCs. If a group takes too long, the app moves for it.
+1. The team lead creates a game in the admin panel and gives it a name. Nothing else has to be set.
+2. The group leads log in. The admin panel shows who is ready. Then the team lead presses **Start**, and every page counts down from 5. If a group takes too long, the app moves for it.
 3. The result is stored as a history card with a replay. The tickets stay on every screen for 12 hours.
 
 ## Games
@@ -45,7 +45,8 @@ Then open http://localhost:3000 and log in as the admin. This copy has its own d
 - **Mystery Packs:** open a pack, then keep the card or swap it with a group that opened earlier. Keeper cards can't be swapped.
 - **Penalty Shootout:** the three best groups choose their card. The others get the cards that are left. Tied groups take one extra shot.
 - **Transfer Deadline Day:** groups secretly bid coins on a card. The three highest bids get their card and pay, and the other cards are dealt. Coins have to last a month.
-- **Surprise wheel:** picks one of the three, but never the last one played.
+
+A wheel picks one of the three, but never the last one played. Each move has a time limit of one minute.
 
 **Switch card:** a group that had the same sport twice in a row may switch to the other one before the next game. It then sits out that game.
 
@@ -61,7 +62,8 @@ The app has to start again from zero, which also deletes the history and the log
 - `src/rules.js` has the six cards and how they are dealt, `src/games/` the rules of each game, and `src/match.js` a match day from start to finish.
 - `src/app.js` is the API. It checks every move, so the pages can't be used to cheat. On Vercel, `api/index.js` runs it. On a PC, `scripts/start.js` does.
 - `src/store.js` keeps the data. Its files are in Vercel's Runtime Cache (`src/cache-files.js`) or in a folder on a PC (`src/disk-files.js`).
-- `public/` has the pages. `stage.js` draws a match day, and each game has a file of its own.
+- `public/` has the pages. `stage.js` draws a match day, `countdown-scene.js` the 3D countdown, and each game has a file of its own.
+- `public/three/three.js` is [three.js](https://threejs.org) 0.188.0, bundled with esbuild so that it only has the parts that `countdown-scene.js` imports. For more parts or a newer version, bundle it again.
 
 Nothing runs between requests. The pages ask for news about once a second during a game, and the moves of late groups are made when the next page asks. Vercel can run several servers at the same time. They share the data through the Runtime Cache, and a server that still knows the data puts it back if the cache has dropped it.
 

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { createApp } from '../src/app.js';
 import { openFolder } from '../src/disk-files.js';
+import { createGame, startMatch } from '../src/match.js';
 import { openStore } from '../src/store.js';
 import { fakeVercel } from './fake-vercel.js';
 import { groupIds, seededRandom, sixCards } from './support.js';
@@ -61,6 +62,14 @@ async function startWithAdmin(storage) {
   assert.equal((await admin.post('login', gabriel)).status, 200);
   return { ...app, admin };
 }
+
+/** Usually the wheel picks the game. */
+const startPacks = ({ store }) =>
+  store.update((db) => {
+    createGame(db, 'Tuesday');
+    db.next.settings.game = 'packs';
+    startMatch(db, seededRandom(5));
+  });
 
 async function logInLead({ admin, browser }, group) {
   const lead = browser();
@@ -148,7 +157,7 @@ for (const [place, prepare] of Object.entries(storages)) {
     const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g1');
     const adminActions = [
-      'changeSettings',
+      'createGame',
       'changeGroup',
       'changeAdminPassword',
       'startMatch',
@@ -166,13 +175,10 @@ for (const [place, prepare] of Object.entries(storages)) {
     assert.equal((await app.admin.post('constructor')).status, 404);
   });
 
-  testApp('everybody can choose a login ID, but only the admin sees the next settings', async (storage) => {
+  testApp('everybody can choose a login ID, but nobody sees passwords', async (storage) => {
     const app = await startWithAdmin(storage);
     const lead = await logInLead(app, 'g1');
-    const adminState = await app.admin.state();
-    assert.equal(adminState.next.title, 'Match day');
-    for (const state of [await lead.state(), await app.browser().state()]) {
-      assert.equal(state.next, undefined);
+    for (const state of [await app.admin.state(), await lead.state(), await app.browser().state()]) {
       assert.equal(state.adminId, 'Gabriel');
       assert.equal(state.groups[0].loginId, 'group1');
       assert.doesNotMatch(JSON.stringify(state), /password|sessions/);
@@ -183,7 +189,7 @@ for (const [place, prepare] of Object.entries(storages)) {
     const { admin, browser } = await startWithAdmin(storage);
     const { tag } = await browser().state();
     assert.equal((await browser().get(`state?have=${tag}`)).status, 204);
-    await admin.post('changeSettings', { title: 'Friday' });
+    await admin.post('createGame', { title: 'Friday' });
     const news = await browser().get(`state?have=${tag}`);
     assert.equal(news.status, 200);
     assert.equal(news.match.title, 'Friday');
@@ -201,7 +207,7 @@ for (const [place, prepare] of Object.entries(storages)) {
   testApp('a lead can only play for their own group', async (storage) => {
     const app = await startWithAdmin(storage);
     const leads = { g1: await logInLead(app, 'g1'), g2: await logInLead(app, 'g2') };
-    await app.admin.post('startMatch');
+    await startPacks(app);
     const [active] = (await app.admin.state()).match.active;
     const waiting = active === 'g1' ? 'g2' : 'g1';
     const move = { type: 'open', pack: 0 };
@@ -214,8 +220,7 @@ for (const [place, prepare] of Object.entries(storages)) {
     const app = await startWithAdmin(storage);
     const leads = {};
     for (const id of groupIds) leads[id] = await logInLead(app, id);
-    await app.admin.post('changeSettings', { title: 'Tuesday', date: '2026-12-29' });
-    await app.admin.post('startMatch');
+    await startPacks(app);
 
     let { match } = await app.admin.state();
     while (match.phase === 'playing') {
@@ -231,7 +236,7 @@ for (const [place, prepare] of Object.entries(storages)) {
     const spectator = app.browser();
     const { days } = await spectator.get('history');
     assert.equal(days.length, 1);
-    assert.deepEqual([days[0].title, days[0].date], ['Tuesday', '2026-12-29']);
+    assert.deepEqual([days[0].title, days[0].date], ['Tuesday', match.date]);
     assert.deepEqual(days[0].cards, match.tickets);
 
     const replay = await spectator.get(`replay/${days[0].id}`);
@@ -276,19 +281,21 @@ for (const [place, prepare] of Object.entries(storages)) {
     assert.equal((await otherPc.post('login', { ...gabriel, password })).status, 200);
   });
 
-  testApp('the admin can change settings and groups during a game', async (storage) => {
+  testApp('the admin can change groups during a game, but not create another one', async (storage) => {
     const { admin } = await startWithAdmin(storage);
-    await admin.post('startMatch');
-    assert.equal((await admin.post('changeSettings', { title: 'Friday' })).status, 200);
+    assert.match((await admin.post('startMatch')).error, /Create a game first/);
+    await admin.post('createGame', { title: 'Tuesday' });
+    assert.equal((await admin.post('startMatch')).status, 200);
+    assert.match((await admin.post('createGame', { title: 'Friday' })).error, /already running/);
     assert.equal((await admin.post('changeGroup', { group: 'g4', name: 'Lions' })).status, 200);
-    const { groups, match, next } = await admin.state();
-    assert.deepEqual([match.phase, match.title, next.title], ['playing', 'Match day', 'Friday']);
+    const { groups, match } = await admin.state();
+    assert.deepEqual([match.phase, match.title], ['playing', 'Tuesday']);
     assert.equal(groups[3].name, 'Lions');
   });
 
   testApp('logins, settings and a running game are still there later', async (storage) => {
     const { admin } = await startWithAdmin(storage);
-    await admin.post('changeSettings', { title: 'Friday' });
+    await admin.post('createGame', { title: 'Friday' });
     await admin.post('startMatch');
     const before = await admin.state();
 
@@ -300,6 +307,7 @@ for (const [place, prepare] of Object.entries(storages)) {
 
   testApp('late moves are made when somebody opens a page', async (storage) => {
     const { admin, browser, store } = await startWithAdmin(storage);
+    await admin.post('createGame', { title: 'Friday' });
     await admin.post('startMatch');
     await store.update((db) => {
       db.match.turnEndsAt = Date.now() - 60 * 60 * 1000;

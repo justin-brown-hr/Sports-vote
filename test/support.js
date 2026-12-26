@@ -27,7 +27,7 @@ export function seededRandom(seed) {
 export function makeDb({ settings = {}, history = [] } = {}) {
   return {
     groups: groupIds.map((id) => ({ id, name: `Group ${id.slice(1)}`, color: '#123456' })),
-    next: { settings: { ...firstSettings, turnSeconds: 0, ...settings }, claims: {} },
+    next: { settings: { ...firstSettings, game: 'packs', turnSeconds: 0, ...settings }, claims: {}, isCreated: true },
     match: null,
     history,
   };

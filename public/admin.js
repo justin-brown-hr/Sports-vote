@@ -1,14 +1,14 @@
-// The admin panel: the next match day, the groups and their logins. It works at any time,
-// also while a game is running.
+// The admin panel: create a game, wait for the leads, start it. Below are the groups and their logins.
 
 import { act, ask, bib, connect, h, listNames, notify } from './base.js';
-import { gameViews } from './stage.js';
+import { countDown, prepareCountdown, stopOldCountdown } from './countdown.js';
 
 const find = (selector) => document.querySelector(selector);
-const settingsForm = find('#settings');
+const gameForm = find('#create');
 const rows = new Map(); // group id -> its row in the table
 
 let state = null;
+let isRenaming = false;
 let saving = null; // the change that is being sent, if any
 
 connect((newState) => {
@@ -19,12 +19,14 @@ connect((newState) => {
   state = newState;
   find('main').hidden = false;
   fillPage();
+  stopOldCountdown(state.match);
+  if (state.match.isCreated) prepareCountdown();
+  countDown(state.match, state.now - Date.now());
 });
 
 function fillPage() {
-  fillSettings();
+  fillGame();
   fillGroups();
-  fillNow();
 }
 
 /** Sends one change at a time. If it is refused, the saved values come back. */
@@ -43,71 +45,76 @@ async function save(action, body) {
   }
 }
 
-function readField(field) {
-  if (field.type === 'checkbox') return field.checked;
-  return 'number' in field.dataset ? Number(field.value) : field.value;
-}
-
 function fillField(field, value) {
-  if (field === document.activeElement && field.type !== 'radio') return;
-  if (field.type === 'checkbox') field.checked = value;
-  else if (field.type === 'radio') field.checked = field.value === String(value);
-  else field.value = value;
+  if (field !== document.activeElement) field.value = value;
 }
 
-// ---------- The next match day ----------
+// ---------- The game ----------
 
-function fillSettings() {
-  const { games, next } = state;
-  if (find('#games').children.length === 0) {
-    find('#games').append(
-      ...[...games, { id: 'surprise', name: 'Surprise wheel' }].map(({ id, name }) =>
-        h(
-          'label',
-          { class: 'choice' },
-          h('input', { type: 'radio', name: 'game', value: id }),
-          h('span', {}, h('strong', {}, name), h('small', {}, gameViews[id].summary)),
-        ),
-      ),
-    );
-  }
-  for (const field of settingsForm.elements) {
-    if (field.name) fillField(field, next[field.name]);
-  }
-  for (const row of settingsForm.querySelectorAll('[data-game]')) {
-    row.hidden = ![row.dataset.game, 'surprise'].includes(next.game);
-  }
-}
-
-settingsForm.addEventListener('submit', (event) => event.preventDefault());
-settingsForm.addEventListener('change', ({ target }) => {
-  save('changeSettings', { [target.name]: readField(target) });
-});
-
-find('#start').addEventListener('click', async () => {
-  if (saving && !(await saving)) return; // A change was refused, so let the admin look first.
-  act('startMatch');
-});
-
-// ---------- The game that is running ----------
-
-function fillNow() {
+function fillGame() {
   const { games, groups, match } = state;
   const isPlaying = match.phase === 'playing';
-  const waiting = groups.filter(({ id }) => match.active.includes(id));
-  const texts = {
-    lobby: 'No game is running.',
-    playing: `${games.find(({ id }) => id === match.gameId)?.name}, waiting for ${listNames(waiting)}.`,
-    finished: 'The game is over. The tickets are on every screen and in the history.',
-  };
-  find('#now').textContent = texts[match.phase];
-  find('#stop').hidden = !isPlaying;
-  find('#start').disabled = isPlaying;
-  find('#start').textContent = isPlaying ? 'A game is running' : 'Start the game';
+  const isWaiting = Boolean(match.isCreated) && !isRenaming;
+  const missing = groups.filter(({ online }) => !online);
+  const active = groups.filter(({ id }) => match.active.includes(id));
 
-  const online = groups.filter((group) => group.online).length;
-  find('#ready').textContent = `${online} of ${groups.length} leads are logged in.`;
+  let title = isRenaming ? 'Change the name' : 'New game';
+  let now = 'Give the game a name. Then the group leads can get ready.';
+  if (match.phase === 'finished') now = `${match.title} is over. The tickets are on every screen.`;
+  if (isPlaying) {
+    title = match.title;
+    now = `${games.find(({ id }) => id === match.gameId).name}, waiting for ${listNames(active)}.`;
+  } else if (isWaiting) {
+    title = match.title;
+    now =
+      missing.length > 0
+        ? `${groups.length - missing.length} of ${groups.length} groups are logged in.`
+        : 'Everybody is here. You can start!';
+  }
+  find('#title').textContent = title;
+  find('#now').textContent = now;
+
+  gameForm.hidden = isPlaying || isWaiting;
+  find('#save-game').textContent = isRenaming ? 'Save the name' : 'Create game';
+  find('#lobby').hidden = isPlaying || !isWaiting;
+  find('#stop').hidden = !isPlaying;
+  find('#leads').replaceChildren(
+    ...groups.map((group) =>
+      h(
+        'li',
+        { class: group.online ? 'online' : null },
+        bib(group),
+        h('span', {}, group.name),
+        h('span', { class: group.online ? 'status online' : 'status' }, group.online ? 'Ready' : 'Waiting'),
+      ),
+    ),
+  );
 }
+
+gameForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (await act('createGame', { title: gameForm.elements.title.value })) {
+    isRenaming = false;
+    gameForm.reset();
+    fillGame();
+  }
+});
+
+find('#rename').addEventListener('click', () => {
+  isRenaming = true;
+  gameForm.elements.title.value = state.match.title;
+  fillGame();
+  gameForm.elements.title.select();
+});
+
+find('#start').addEventListener('click', async ({ target }) => {
+  const missing = state.groups.filter(({ online }) => !online);
+  const question = `Not logged in yet: ${listNames(missing)}. The app moves for groups that are not here.`;
+  if (missing.length > 0 && !(await ask(question, 'Start anyway'))) return;
+  target.disabled = true;
+  await act('startMatch');
+  target.disabled = false;
+});
 
 find('#stop').addEventListener('click', async () => {
   const question = 'Stop this game? It is not saved, and you can start again.';
@@ -133,7 +140,7 @@ function groupRow(id) {
       name,
       'aria-label': `${label}, group ${number}`,
       ...props,
-      onchange: ({ target }) => save('changeGroup', { group: id, [name]: readField(target) }),
+      onchange: ({ target }) => save('changeGroup', { group: id, [name]: target.value }),
     });
 
   const picture = h('span');

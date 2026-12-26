@@ -143,7 +143,7 @@ const BREAK_AFTER = 8 * 60 * 60_000;
 
 /**
  * Calls onState now and after every change. The page asks for news about once a second during
- * a game, and every five seconds otherwise. If nothing happens for half an hour, it asks less
+ * a game or before its start, and every five seconds otherwise. If nothing happens for half an hour, it asks less
  * often, and after eight hours it stops until somebody comes back. Otherwise, forgotten pages
  * could use up Vercel's free plan.
  */
@@ -151,7 +151,7 @@ export function connect(onState) {
   let tag = ''; // of the state on this page
   let savedAt = 0; // the time of that state
   let account = null;
-  let phase = null;
+  let isBusy = false; // during a game, or while everybody waits for its start
   let askedAt = 0;
   let activeAt = Date.now(); // the last change, or the last time somebody used the page
   let failures = 0;
@@ -180,7 +180,7 @@ export function connect(onState) {
       savedAt = state.savedAt;
       tag = state.tag;
       account = state.account;
-      phase = state.match.phase;
+      isBusy = state.match.phase === 'playing' || Boolean(state.match.isCreated);
       activeAt = askedAt;
       onState(state);
     }
@@ -197,7 +197,7 @@ export function connect(onState) {
       return;
     }
     let pause = 5000;
-    if (phase === 'playing') pause = document.hidden ? 3000 : 900;
+    if (isBusy) pause = document.hidden ? 3000 : 900;
     // The next answer can come from another server, which hears of an action a moment later.
     if (Date.now() - actedAt < 3000) pause = 900;
     // Whoever is logged in should still see the start of a game in time.
